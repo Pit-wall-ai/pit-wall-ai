@@ -1,4 +1,143 @@
-# pit-wall-ai
+# 🏎️ Pit Wall — AI Race Engineer for Formula 1
+
+**Pit Wall** is a real-time strategic decision-support system for Formula 1. After every lap of a Grand Prix, a Machine Learning model estimates the probability of each car pitting within the next two laps. An LLM agent then interprets these probabilities alongside the live race context (gaps, tire wear, safety car) to deliver actionable race strategy recommendations in natural race-engineer language.
+
+## 🎯 Objectives & How It Works
+
+In Formula 1, pit stop windows often come down to a single lap to pull off an *undercut* or cover a rival. Pit Wall automates this strategic monitoring through two core components:
+
+1. **Rolling Pit Prediction (Machine Learning)**: At the end of each lap, computes the probability of a pit stop within $t+1$, $t+2$ (primary target), and $t+3$ laps for every car on the grid.
+2. **Strategic Advisor (LLM Agent)**: Analyzes grid-wide pit probabilities and race telemetry to generate real-time alerts and strategy calls for the two cars of the managed team.
+
+> **Example Agent Output:**
+>
+> *"Lap 31. Car #16, 1.2s behind, has a 68% probability of pitting within 2 laps: high undercut threat. Recommended option: box this lap to cover."*
+
+## 🏗️ Pipeline Architecture
+
+The pipeline is built around a **single shared feature engineering module**, used identically for batch model training and streaming inference (lap-by-lap replay). This guarantees zero data leakage and eliminates *training-serving skew*.
+
+```text
+[OpenF1 API] ──▶ [Ingestion (Airflow)] ──▶ [S3: Raw Zone]
+                                                 │
+                                         [Cleaning & Quality]
+                                                 │
+                                                 ▼
+                                         [S3: Clean Zone]
+                                                 │
+                          ┌──────────────────────┴──────────────────────┐
+                          ▼ (Batch)                                     ▼ (Lap-by-Lap Stream)
+              [Feature Engineering] ◀─────── Shared Code ───────▶ [Replayer]
+                          │                                             │
+                          ▼                                             ▼
+              [Training & Backtest] ──▶ [Frozen Model] ───────▶ [Inference]
+               (MLflow / XGBoost)                                       │
+                                                                        ▼
+                                                                   [LLM Agent]
+                                                                        │
+                                                                        ▼
+                                                            [PostgreSQL & Streamlit]
+```
+
+### Technical Stack
+
+| Component | Role | Tech Stack |
+| :--- | :--- | :--- |
+| **Ingestion & Orchestration** | Automated post-race data retrieval | Python, Apache Airflow, Cron |
+| **Storage** | Data Lake (raw & clean zones) and application database | AWS S3, PostgreSQL |
+| **Quality & Features** | Schema validation, false-stop filtering, race state construction | Python, `pandas`, `pandera` |
+| **Modeling** | Statistical baseline, Logistic Regression, XGBoost | `scikit-learn`, `xgboost`, MLflow |
+| **Streaming / Replay** | Lap-by-lap Grand Prix simulation (real-time or accelerated speed) | Python |
+| **AI Agent** | Tactical synthesis, Safety Car / VSC handling, guardrails | LLM API, LangChain / LangGraph |
+| **Visualization & Monitoring** | Pit wall dashboard, cost and latency tracking | Streamlit, AWS CloudWatch |
+| **Deployment** | Containerization and dependency management | Docker, Docker Compose, `uv` |
+
+## 📊 Data & F1 Domain Specifics
+
+Historical data is sourced from the **OpenF1** API (2023–2026 seasons, 90 Grands Prix, ~2.4 million rows, *CC BY-NC-SA 4.0* license).
+
+### Core Tables
+* **`laps` & `stints`**: Lap times, sector times, speed traps, tire compounds, and tire age.
+* **`pit`**: Pit lane entry logs and stationary durations (target variable).
+* **`intervals` & `position`**: Gaps to the race leader and car ahead (undercut threat detection).
+* **`race_control` & `weather`**: Flags, Safety Car, Virtual Safety Car (VSC), track/air temperatures, and rainfall.
+
+### Handling F1 Biases & Constraints
+* **"False Pit Stop" Filtering**: Excludes tire changes performed under Red Flag conditions (> 60s in the pit lane) and pit lane drive-throughs behind the Safety Car without tire changes (~18% of raw logged stops in 2026).
+* **Strict Data Leakage Prevention**: Future-leaking fields (e.g., `stints.lap_end`) are stripped; every feature at lap $t$ is computed strictly using information available at the end of lap $t$.
+* **Class Imbalance**: Only ~5.6% of driver-laps are followed by a pit stop within 2 laps. Model evaluation relies on domain metrics (lead time in laps before the actual stop, false alert rate per race) rather than accuracy.
+* **Special Race Regimes**: Opportunistic stops under Safety Car/VSC (~22% of stops, inherently unpredictable ahead of time) are separated from green-flag evaluation and handled reactively by the LLM agent. Sprint weekends (double starting grids) are normalized to prevent driver duplication.
+
+## 🧪 Evaluation Strategy
+
+1. **Walk-Forward Validation**: Across the 2026 reference season (20 races), each Grand Prix is predicted using a model trained exclusively on prior races.
+2. **Training Set Comparison**: Systematic benchmarking between a model trained solely on 2026 regulations versus an expanded dataset (2023–2026) using compound-relative tire age normalization.
+3. **Blind Holdout Test**: The selected model is frozen (Git tag + MLflow artifact) prior to ingesting and evaluating on the final target race (Qatar Grand Prix).
+
+## 🚀 Installation & Quick Start
+
+### Prerequisites
+* Python 3.12+ and [`uv`](https://github.com/astral-sh/uv)
+* Docker & Docker Compose
+* An AWS account (S3 bucket) and an LLM provider API key
+
+### Local Setup
+
+```bash
+# Clone the repository
+git clone https://github.com/Pit-wall-ai/pit-wall-ai.git
+cd pit-wall
+
+# Install dependencies via uv
+uv sync
+
+# Configure environment variables
+cp .env.example .env
+# Fill in your AWS, PostgreSQL, and LLM API credentials in .env
+```
+
+### Launch the Stack (Airflow, PostgreSQL, Dashboard)
+
+```bash
+docker compose up -d
+```
+
+* **Streamlit Dashboard (Pit Wall)**: `http://localhost:8501`
+* **Airflow UI**: `http://localhost:8080`
+* **MLflow UI**: `http://localhost:5000`
+
+## 📁 Repository Structure
+
+```text
+pit-wall/
+├── dags/                  # Airflow DAGs (post-race ingestion)
+├── data/                  # Local sample datasets and validation schemas
+├── src/
+│   ├── ingestion/         # OpenF1 API connectors and S3 loaders
+│   ├── processing/        # Data cleaning, quality checks, and shared feature engineering
+│   ├── models/            # Baseline, ML training, walk-forward backtesting
+│   ├── replay/            # Lap-by-lap race simulator
+│   ├── agent/             # Prompts, LLM logic, and strategic guardrails
+│   └── dashboard/         # Streamlit application
+├── tests/                 # Unit tests and batch/streaming parity tests
+├── docker-compose.yml     # Service orchestration
+├── pyproject.toml         # Project dependencies
+├── uv.lock                # Locked Python dependency tree
+└── .env.example           # Environment variables template
+```
+
+## 📖 Quick F1 Glossary
+
+* **Undercut**: Pitting earlier than a direct rival to take advantage of fresh, faster tires and emerge ahead after the rival makes their stop.
+* **Overcut**: Staying out longer than a rival, relying on superior pace while the rival warms up their new tires.
+* **Cover**: Pitting immediately (on the same lap or the following lap) to neutralize a rival's undercut attempt.
+* **Stint**: The segment of a race completed on a single set of tires between pit stops.
+* **VSC (Virtual Safety Car)**: A race neutralization forcing all drivers to adhere to a reduced delta time, lowering the relative time lost during a pit stop.
+
+## 📄 License & Credits
+
+* Source code licensed under the MIT License.
+* Telemetry data provided by [OpenF1](https://openf1.org/) under the [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) license.
 
 ## To contribute
 
@@ -18,11 +157,9 @@ This guide explains how to contribute to the **Pit Wall AI** project using Git a
 Make sure you have accepted the GitHub repository invitation.
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Pit-wall-ai/pit-wall-ai.git
 cd pit-wall-ai
 ```
-
-Replace `<repository-url>` with the actual GitHub repository URL.
 
 ### Step 2 — Update your local main branch
 
