@@ -1,0 +1,20 @@
+# Pit Wall: Airflow 3.3.2 in a single container, for local development.
+# Start:  aws login --profile pitwall   then   docker compose up
+# UI:     http://localhost:8080  (user admin, password printed in the logs at first start)
+services:
+  airflow:
+    image: apache/airflow:3.3.2
+    command: standalone # API server, scheduler, DAG processor and triggerer; SQLite database
+    ports:
+      - "8080:8080" # web UI
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False" # hide Airflow's example DAGs
+      PYTHONPATH: /opt/airflow/src # so the tasks can "import pitwall"
+      AWS_PROFILE: pitwall # the profile used by "aws login --profile pitwall"
+      PITWALL_S3_BUCKET: pitwall-ai-data
+      # boto3 needs the CRT to refresh "aws login" sessions. Installed at each start: dev only.
+      _PIP_ADDITIONAL_REQUIREMENTS: "boto3[crt]"
+    volumes:
+      - ./dags:/opt/airflow/dags # the DAG files
+      - ./src:/opt/airflow/src # the pitwall package
+      - ${HOME}/.aws:/home/airflow/.aws # aws login session, refreshed every 15 min (writable)
