@@ -8,3 +8,4 @@ data/
 notebooks/
 *.csv
 .env
+.DS_Store
