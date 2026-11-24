@@ -10,11 +10,12 @@
 
 ## How to try it
 1. `install boto3[crt]` (uv add "boto3[crt]")
-1. `aws login --profile pitwall`
-2. `docker compose up`, then http://localhost:8080 (user `admin`; password:
+2. `aws login --profile pitwall`
+3. `docker compose up`, then http://localhost:8080 (user `admin`; password:
    `docker compose logs airflow | grep "Password for user"`)
-3. Trigger `openf1_race_ingest` with a session_key (e.g. 11412 = São Paulo).
+4. Trigger `openf1_race_ingest` with a session_key (e.g. 11412 = São Paulo).
    It rewrites that race's files in the bucket; versioning keeps the old ones.
+   AWS_PROFILE=pitwall uv run python -c "from pitwall.ingestion.bronze import ingest_race; print(ingest_race(11412, 'pitwall-ai-data'))"
 
 ## Not in this PR
 - DAG v2: wait for the race results, then check the files in S3
