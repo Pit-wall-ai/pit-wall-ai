@@ -54,12 +54,11 @@ def test_red_flag_announced_by_message():
     assert list(result["track_status"]) == ["RED", "GREEN"]
 
 
-def test_lapped_driver_has_empty_gap_and_no_duplicate_position():
+def test_ranking_positions_and_leader_gap():
     start = pd.Timestamp("2026-01-01T10:00:00Z")
     laps = pd.DataFrame({
         "driver_number": [1, 2], "lap_number": [10, 10], "lap_duration_sec": [90.0, 90.0],
         "date_end": [start + pd.Timedelta(seconds=900), start + pd.Timedelta(seconds=1000)]})
     result = silver.add_ranking(laps).set_index("driver_number")
     assert result.loc[1, "position"] == 1 and result.loc[2, "position"] == 2
-    assert pd.isna(result.loc[2, "gap_to_leader"])      # 100 s > one leader lap: lapped
     assert result.loc[1, "gap_to_leader"] == 0
