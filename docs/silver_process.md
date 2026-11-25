@@ -19,7 +19,7 @@ Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (re
 4. **Track status**: GREEN, YELLOW, VSC, SC or RED, from `race_control.json` (the most severe one during the lap).
 5. **Weather**: last known measure at the end of the lap (10 minutes old at most).
 6. **Radio**: `team_radio` = the driver had a message during the lap.
-7. **Position and gaps**: computed from the order of arrival on the line at each lap (gaps in milliseconds).
+7. **Position and gaps**: computed from the order of arrival on the line at each lap (gaps in seconds).
 
 ## 3. Exceptions found in 2026
 | Problem | What we saw | What we do |
@@ -35,7 +35,6 @@ Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (re
 
 ## 4. Points to validate together
 - `compound`: 2 `UNKNOWN` rows. Add it to the allowed values?
-- Gaps in **milliseconds** (lap duration is in seconds): intended?
 - `gap_to_behind` uses the arrival time of the car behind: a few seconds "from the future". To avoid as a feature?
 - 60 s threshold: a few stops of 62 to 66 s (Monaco, laps 67-68) are rejected.
 

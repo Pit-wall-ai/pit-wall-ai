@@ -31,7 +31,7 @@ def get_json(s3, bucket, s3_key):
 # --- ingestor --- #
 
 
-def ingest_race(session_key, bucket):
+def ingest_race(session_key, bucket, *, expected_year=None):
     api = Client(BASE_URL, MIN_INTERVAL)
     s3 = boto3.client("s3")
 
@@ -40,6 +40,10 @@ def ingest_race(session_key, bucket):
         raise ValueError(f"Unknown session {session_key}")
     session = found[0]
     year = session["year"]
+    if expected_year is not None and (
+        str(year) != str(expected_year) or str(session.get("session_name", "")).lower() != "race"
+    ):
+        raise ValueError(f"Session {session_key} is not a Race in {expected_year}")
 
     sessions = api.get("sessions", {"year": year})
     meetings = api.get("meetings", {"year": year})

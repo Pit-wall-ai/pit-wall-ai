@@ -5,7 +5,7 @@ Usage:
 
 Data is read from  <PITWALL_DATA_DIR>/bronze/openf1/<year>/<race>/*.json
 and written to     <PITWALL_DATA_DIR>/silver/openf1/<year>/:
-    lap_state.csv, pit_rejected.csv, quality_report_<year>.csv
+    lap_state.csv, replay_lap_state.csv, pit_rejected.csv, quality_report_<year>.csv
 PITWALL_DATA_DIR defaults to "data".
 """
 import os
@@ -23,6 +23,11 @@ COLUMNS = ["course", "season", "session_key", "driver_number", "lap_number", "da
            "total_laps", "is_pit_out_lap", "stint_number", "compound", "tyre_age_laps", "tyre_age_at_start",
            "pit_stops_so_far", "track_status"] + WEATHER + ["team_radio", "is_pit_lap", "position",
            "gap_to_leader", "gap_to_ahead", "gap_to_behind"]
+REPLAY_LAP_COLUMNS = ["season", *KEYS, "date_start", "date_end", "lap_duration_sec", "is_pit_out_lap"]
+REPLAY_COLUMNS = ["course", *REPLAY_LAP_COLUMNS, "compound", "tyre_age_laps", "tyre_age_at_start",
+                  "tyre_state_available_at", "position_at_lap_end", "position_observed_at",
+                  "gap_to_ahead_sec", "gap_to_leader_sec", "interval_observed_at",
+                  "interval_raw", "gap_to_leader_raw"]
 
 # Known status of the races (any other race = "ok")
 STATUS_BY_YEAR = {
@@ -237,33 +242,128 @@ def add_radio(laps, radio):
 
 
 # ---------------------------------------------------------------------------
-# 7. Position and gaps (in ms)
+# 7. Position and gaps (in seconds)
 # ---------------------------------------------------------------------------
 def add_ranking(laps):
-    """Order of arrival on the line at each lap. Gaps are raw (a lapped driver keeps his real gap)."""
-    laps = laps.copy()
-    laps["end_sec"] = (laps["date_end"] - pd.Timestamp("1970-01-01", tz="UTC")).dt.total_seconds()
-    laps = laps.sort_values(["lap_number", "end_sec"])
-    per_lap = laps.groupby("lap_number")["end_sec"]
+    """Order of arrival and elapsed seconds between crossings on the same lap."""
+    laps = laps.sort_values(["lap_number", "date_end"])
+    per_lap = laps.groupby("lap_number")["date_end"]
     laps["position"] = per_lap.rank(method="first").astype("Int64")
-    laps["gap_to_leader"] = (laps["end_sec"] - per_lap.transform("min")) * 1000
-    laps["gap_to_ahead"] = per_lap.diff() * 1000
-    laps["gap_to_behind"] = (per_lap.shift(-1) - laps["end_sec"]) * 1000
-    return laps.drop(columns="end_sec")
+    laps["gap_to_leader"] = (laps["date_end"] - per_lap.transform("min")).dt.total_seconds()
+    laps["gap_to_ahead"] = per_lap.diff().dt.total_seconds()
+    laps["gap_to_behind"] = (per_lap.shift(-1) - laps["date_end"]).dt.total_seconds()
+    return laps
+
+
+def replay_tyre_updates(laps, stints):
+    """Emit fitted-tyre changes using only a stint start and observed out-laps.
+
+    OpenF1's historical stints have no publication timestamps. Treat the
+    opening set as known by the first timed lap and a new set as available at
+    the end of its matching out-lap. Until that event, keep the last
+    observed set. An out-lap without a unique match clears the state.
+    """
+    stints = stints.reindex(columns=[*DRIVER, "lap_start", "compound", "tyre_age_at_start"])
+    updates = []
+    for _, driver_laps in laps.groupby(DRIVER):
+        first = driver_laps.iloc[0]
+        driver_stints = stints[
+            (stints["session_key"] == first["session_key"])
+            & (stints["driver_number"] == first["driver_number"])
+        ]
+        starts = {number: group.to_dict("records") for number, group in driver_stints.groupby("lap_start")}
+        opening = starts.get(1, [])
+        fitted = (opening[0], 1, first["date_end"]) if len(opening) == 1 else None
+        consumed = set()
+        for lap in driver_laps.itertuples(index=False):
+            number = lap.lap_number
+            if number > 1 and lap.is_pit_out_lap:
+                candidates = [
+                    entry for start in (number - 1, number)
+                    if start > 1 and start not in consumed
+                    for entry in starts.get(start, [])
+                ]
+                fitted = None
+                if len(candidates) == 1:
+                    entry = candidates[0]
+                    fitted = entry, number, lap.date_end
+                    consumed.add(entry["lap_start"])
+            snapshot = {"compound": None, "tyre_age_laps": None, "tyre_age_at_start": None,
+                        "tyre_state_available_at": pd.NaT}
+            if fitted is not None:
+                entry, fitted_lap, available_at = fitted
+                initial_age = entry.get("tyre_age_at_start")
+                snapshot = {
+                    "compound": entry["compound"],
+                    "tyre_age_laps": initial_age + number - fitted_lap + 1 if pd.notna(initial_age) else None,
+                    "tyre_age_at_start": initial_age,
+                    "tyre_state_available_at": available_at,
+                }
+            updates.append(snapshot)
+    return updates
+
+
+def join_replay_feed(laps, feed, columns, observed_at, tolerance=None):
+    """Get the latest record for this driver at or before the prediction time."""
+    if feed.empty:
+        return laps.assign(**dict.fromkeys(columns), **{observed_at: pd.NaT})
+    feed = feed.reindex(columns=[*DRIVER, "date", *columns]).copy()
+    feed[observed_at] = to_datetime(feed.pop("date"))
+    feed = feed.dropna(subset=[observed_at]).sort_values(observed_at, kind="stable")
+    return pd.merge_asof(
+        laps, feed, left_on="date_end", right_on=observed_at, by=DRIVER,
+        direction="backward", tolerance=tolerance,
+    )
+
+
+def make_replay_state(laps, stints, positions, intervals):
+    """Build prediction snapshots without historical stop or classification columns."""
+    # The historical next-lap fallback cannot establish when a row was observable.
+    timed = laps.loc[laps["date_start"].notna() & laps["lap_duration_sec"].gt(0), REPLAY_LAP_COLUMNS]
+    # Group iteration order matches the tyre snapshots with their lap rows.
+    ordered = timed.sort_values([*DRIVER, "date_end", "lap_number"]).reset_index(drop=True)
+    tyres = pd.DataFrame(
+        replay_tyre_updates(ordered, stints), index=ordered.index,
+        columns=["compound", "tyre_age_laps", "tyre_age_at_start", "tyre_state_available_at"],
+    )
+    replay = pd.concat([ordered, tyres], axis=1).sort_values("date_end", kind="stable")
+    replay = join_replay_feed(replay, positions.rename(columns={"position": "position_at_lap_end"}),
+                              ["position_at_lap_end"], "position_observed_at")
+    replay = join_replay_feed(replay, intervals, ["interval", "gap_to_leader"],
+                              "interval_observed_at", tolerance=pd.Timedelta(seconds=60))
+    # Keep the raw values as well, including OpenF1's lap-down strings.
+    replay["gap_to_ahead_sec"] = pd.to_numeric(replay["interval"], errors="coerce")
+    replay["gap_to_leader_sec"] = pd.to_numeric(replay["gap_to_leader"], errors="coerce")
+    return replay.rename(columns={"interval": "interval_raw", "gap_to_leader": "gap_to_leader_raw"})
 
 
 # ---------------------------------------------------------------------------
 # One race, then one year
 # ---------------------------------------------------------------------------
-def process_race(folder, year):
-    """Bronze -> lap_state of one race. Returns (lap_state, stops)."""
+def process_race_outputs(folder, year):
+    """Build both Silver views and the stop audit for one session."""
     folder = Path(folder)
     laps = prepare_laps(read_bronze(folder, "laps.json"), year)
+    if laps.empty or laps["session_key"].nunique() != 1:
+        raise ValueError("Expected completed laps from exactly one session")
+    expected_session = folder.name.split("_", 1)[0]
+    if expected_session.isdigit() and int(expected_session) != laps["session_key"].iloc[0]:
+        raise ValueError(f"Bronze folder {folder.name} contains a different session")
+    raw_stints = read_bronze(folder, "stints.json")
+    replay = make_replay_state(
+        laps, raw_stints, read_bronze(folder, "position.json"), read_bronze(folder, "intervals.json")
+    )
 
-    stints = find_stints(read_bronze(folder, "stints.json"))
+    stints = find_stints(raw_stints)
     laps = add_stints(laps, stints)
 
-    stops = find_pit_stops(read_bronze(folder, "pit.json"), stints)
+    if not (folder / "pit.json").is_file():
+        raise ValueError("Missing pit.json")
+    pit = read_bronze(folder, "pit.json")
+    if pit.empty:
+        pit = pd.DataFrame({key: pd.Series(dtype="int64") for key in KEYS})
+        pit["pit_duration"] = pd.Series(dtype="float64")
+    stops = find_pit_stops(pit, stints)
     stops = recover_missing_pit_stops(stops, stints, laps)
     stops["is_real_stop"] = stops["reject_reason"] == ""
     laps = add_pit_stops(laps, stops)
@@ -277,11 +377,19 @@ def process_race(folder, year):
     laps["stint_number"] = laps["stint_number"].astype("Int64")
     laps["tyre_age_laps"] = laps["tyre_age_laps"].astype("Int64")
     laps["course"] = folder.name
-    return laps[COLUMNS].sort_values(KEYS).reset_index(drop=True), stops
+    replay["course"] = folder.name
+    return laps[COLUMNS].sort_values(KEYS).reset_index(drop=True), stops, replay[REPLAY_COLUMNS]
 
 
-def main(year):
-    root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
+def process_race(folder, year):
+    """Return the historical lap state and stops for an existing caller."""
+    laps, stops, _ = process_race_outputs(folder, year)
+    return laps, stops
+
+
+def main(year, *, root=None, strict=False):
+    root = Path(root if root is not None else os.environ.get("PITWALL_DATA_DIR", "data"))
+    year = str(year)
     bronze = root / "bronze" / "openf1" / year
     silver = root / "silver" / "openf1" / year
     silver.mkdir(parents=True, exist_ok=True)
@@ -289,20 +397,28 @@ def main(year):
     races = sorted(p for p in bronze.iterdir() if p.is_dir())
     print(len(races), "races in", bronze)
 
-    report, all_laps, all_rejected = [], [], []
+    report, all_laps, all_rejected, all_replay = [], [], [], []
+    failed = []
+    seen_sessions = set()
     for folder in races:
         course = folder.name
         status = statuses.get(course, "ok")
         try:
-            lap_state, stops = process_race(folder, year)
+            lap_state, stops, replay = process_race_outputs(folder, year)
+            session = lap_state["session_key"].iloc[0]
+            if session in seen_sessions:
+                raise ValueError(f"Duplicate race session {session}")
+            seen_sessions.add(session)
         except Exception as error:
             print("ERROR", course, error)
             report.append({"course": course, "status": f"error: {error}"})
+            failed.append(course)
             continue
         n_drivers = lap_state["driver_number"].nunique()
         n_stops = int(lap_state["is_pit_lap"].sum())
         report.append({
             "course": course, "drivers": n_drivers, "laps": len(lap_state), "raw_stops": len(stops),
+            "replay_laps": len(replay), "replay_laps_with_tyre_state": int(replay["compound"].notna().sum()),
             "real_stops": n_stops, "real_stops_per_driver": round(n_stops / n_drivers, 2),
             "neutralised_laps": int(lap_state["track_status"].isin(["SC", "VSC"]).sum()),
             "red_flag_laps": int((lap_state["track_status"] == "RED").sum()),
@@ -311,15 +427,24 @@ def main(year):
         if status.startswith("truncated"):
             continue
         all_laps.append(lap_state)
+        all_replay.append(replay)
         all_rejected.append(stops[~stops["is_real_stop"]].drop(columns=["is_real_stop", "matches_stint"])
                             .assign(course=course))
 
-    pd.concat(all_laps, ignore_index=True).to_csv(silver / "lap_state.csv", index=False)
-    pd.concat(all_rejected, ignore_index=True).to_csv(silver / "pit_rejected.csv", index=False)
-    report = pd.DataFrame(report)
-    report.to_csv(silver / f"quality_report_{year}.csv", index=False)
+    report = pd.DataFrame(report) if report else pd.DataFrame(columns=["course", "status"])
+    report_path = silver / f"quality_report_{year}.csv"
+    report.to_csv(report_path, index=False)
+    if strict and failed:
+        raise ValueError(f"Silver processing failed for: {', '.join(failed)}")
+    if not all_laps:
+        raise ValueError(f"No usable race sessions in {bronze}")
+    paths = [silver / "lap_state.csv", silver / "replay_lap_state.csv", silver / "pit_rejected.csv"]
+    pd.concat(all_laps, ignore_index=True).to_csv(paths[0], index=False)
+    pd.concat(all_replay, ignore_index=True).sort_values(["date_end", *KEYS]).to_csv(paths[1], index=False)
+    pd.concat(all_rejected, ignore_index=True).to_csv(paths[2], index=False)
     print(report.to_string(index=False))
     print("\nWritten to", silver)
+    return [*paths, report_path]
 
 
 if __name__ == "__main__":

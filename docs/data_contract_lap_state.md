@@ -50,7 +50,7 @@
 | Column Name | Type | Nullable | Constraints / Allowed Values | Source | Description (Known at end of Lap $N$) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `position` | `int64` | No | `1..22` | `laps` (computed) | Race classification position at the end of lap $N$. |
-| `gap_to_leader` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Gap to race leader at the end of lap $N$ in milliseconds (`0.0` for P1; `NaN` if lapped). |
-| `gap_to_ahead` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Gap to the car directly ahead at the end of lap $N$ in milliseconds (`NaN` for P1). |
-| `gap_to_behind` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Gap to the car directly behind at the end of lap $N$ in milliseconds (`NaN` for last car). |
+| `gap_to_leader` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds since the first car completed lap $N$ (`0.0` for P1). |
+| `gap_to_ahead` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds since the previous car completed lap $N$ (`NaN` for P1). |
+| `gap_to_behind` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds until the following car completed lap $N$ (`NaN` for last car). |
 
