@@ -1,10 +1,10 @@
-# Silver OpenF1 (ETL de nettoyage)
+# Silver OpenF1 (cleaning ETL)
 
 ```
-src/processing/silver.py    # le code (une fonction par étape)
-tests/test_silver.py        # 5 tests pytest
+src/processing/silver.py    # the code (one function per step)
+tests/test_silver.py        # 5 pytest tests
 ```
 
-Lancer : `python src/processing/silver.py 2026` (avec `PITWALL_DATA_DIR` = dossier `data`, par défaut `data`).
-Tests : `pytest tests`.
-Sorties : `data/silver/openf1/<annee>/lap_state.csv`, `pit_rejected.csv`, `quality_report_<annee>.csv`.
+Run: `python src/processing/silver.py 2026` (with `PITWALL_DATA_DIR` = the `data` folder, defaults to `data`).
+Tests: `pytest tests`.
+Outputs: `data/silver/openf1/<year>/lap_state.csv`, `pit_rejected.csv`, `quality_report_<year>.csv`.
