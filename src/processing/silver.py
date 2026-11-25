@@ -240,7 +240,7 @@ def add_radio(laps, radio):
 # 7. Position and gaps (in ms)
 # ---------------------------------------------------------------------------
 def add_ranking(laps):
-    """Order of arrival on the line at each lap. gap_to_leader is empty for a lapped driver."""
+    """Order of arrival on the line at each lap. Gaps are raw (a lapped driver keeps his real gap)."""
     laps = laps.copy()
     laps["end_sec"] = (laps["date_end"] - pd.Timestamp("1970-01-01", tz="UTC")).dt.total_seconds()
     laps = laps.sort_values(["lap_number", "end_sec"])
@@ -249,9 +249,6 @@ def add_ranking(laps):
     laps["gap_to_leader"] = (laps["end_sec"] - per_lap.transform("min")) * 1000
     laps["gap_to_ahead"] = per_lap.diff() * 1000
     laps["gap_to_behind"] = (per_lap.shift(-1) - laps["end_sec"]) * 1000
-    leader_lap = laps[laps["position"] == 1].set_index("lap_number")["lap_duration_sec"]
-    lapped = laps["gap_to_leader"] > laps["lap_number"].map(leader_lap) * 1000
-    laps.loc[lapped, "gap_to_leader"] = float("nan")
     return laps.drop(columns="end_sec")
 
 
