@@ -35,9 +35,7 @@ Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (re
 
 ## 4. Points to validate together
 - `compound`: 2 `UNKNOWN` rows. Add it to the allowed values?
-- `pressure`: contract bounds from 900-2000 to about 700-1100.
 - Gaps in **milliseconds** (lap duration is in seconds): intended?
-- `gap_to_leader` empty for a lapped driver ("+1 LAP"). OK?
 - `gap_to_behind` uses the arrival time of the car behind: a few seconds "from the future". To avoid as a feature?
 - 60 s threshold: a few stops of 62 to 66 s (Monaco, laps 67-68) are rejected.
 

@@ -37,7 +37,7 @@
 | `track_temperature` | `float64` | Yes | `-10.0..70.0` | `weather` | Track surface temperature in Celsius at the end of lap $N$. |
 | `air_temperature` | `float64` | Yes | `-10.0..70.0` | `weather` | Air temperature in Celsius at the end of lap $N$. |
 | `humidity` | `float64` | Yes | `0..100` | `weather` | Relative humidity in `%` at the end of lap $N$. |
-| `pressure` | `float64` | Yes | `900..2000` | `weather` | Atmospheric pressure in `mbar` at the end of lap $N$. |
+| `pressure` | `float64` | Yes | `700..1100` | `weather` | Atmospheric pressure in `mbar` at the end of lap $N$. |
 | `wind_speed` | `float64` | Yes | `0..300` | `weather` | Wind speed in `m/s` at the end of lap $N$. |
 | `wind_direction` | `float64` | Yes | `0..359` | `weather` | Wind direction (`0`–`359°`) at the end of lap $N$. |
 | `team_radio` | `bool` | No | `True`, `False` | `team_radio` | `True` if at least one team radio transmission occurred during lap $N$. |
