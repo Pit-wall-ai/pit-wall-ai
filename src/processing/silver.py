@@ -69,6 +69,7 @@ def prepare_laps(laps, year):
     out["date_end"] = end.fillna(out.groupby(DRIVER)["date_start"].shift(-1))
     out = out[out["date_end"].notna()].reset_index(drop=True)
     out["season"] = int(year)
+    # TODO : change definition with static dict to ensure usability with replayer
     out["total_laps"] = out["lap_number"].max()
     return out
 
