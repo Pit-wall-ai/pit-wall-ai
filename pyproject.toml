@@ -4,10 +4,10 @@ version = "0.1.0"
 description = "Pit Wall AI: an AI race engineer for F1 strategy, built on OpenF1 data"
 readme = "README.md"
 authors = [
-    { name = "Juan_Berna_Rubio", email = "juan.berna.rubio@gmail.com" },
-    { name = "Liping", email = "zlp5005@gmail.com" },
-    { name = "Guillaume_Sebrier", email = "guillaume.sebrier@gmail.com" },
-    { name = "Balder_Fait", email = "troislignesbdm@gmail.com" },
+    { name = "Juan" },
+    { name = "Liping" },
+    { name = "Guillaume" },
+    { name = "Balder" },
 ]
 requires-python = ">=3.12"
 dependencies = [
