@@ -102,9 +102,16 @@ cp .env.example .env
 docker compose up -d
 ```
 
-* **Streamlit Dashboard (Pit Wall)**: `http://localhost:8501`
 * **Airflow UI**: `http://localhost:8080`
 * **MLflow UI**: `http://localhost:5000`
+
+### Run the minimal dashboard
+
+```bash
+uv run --locked streamlit run src/dashboard/app.py
+```
+
+Open [the dashboard](http://localhost:8501). It starts with simulated predictions and accepts a CSV that follows the [prediction contract](docs/dashboard_prediction_contract.md).
 
 ## 📁 Repository Structure
 
