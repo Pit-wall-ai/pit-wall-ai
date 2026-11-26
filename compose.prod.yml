@@ -1,0 +1,40 @@
+# Pit Wall in production, on the EC2 instance.
+#   Start or update:  docker compose -f compose.prod.yml up -d --build
+#   State:            docker compose -f compose.prod.yml ps
+services:
+  dashboard:
+    build: .
+    restart: unless-stopped         # restarted after a crash and after a reboot; not after a deliberate stop
+    env_file: .env                  # values live only on the instance (see .env.example)
+    expose:
+      - "8501"                      # reachable by caddy inside Compose's network only, never published
+    healthcheck:                    # "healthy" once Streamlit answers on its health URL
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  caddy:
+    image: caddy:2.11               # web server in front: certificate, password, forwarding
+    restart: unless-stopped
+    ports:
+      - "80:80"                     # certificate check + redirect to HTTPS
+      - "443:443"                   # HTTPS
+    env_file: .env
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data            # certificates survive restarts
+      - caddy_config:/config
+    depends_on:
+      dashboard:
+        condition: service_healthy  # first start: wait until the dashboard answers
+    healthcheck:                    # Caddy's admin API, reachable from inside the container only
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  caddy_data:
+  caddy_config:
