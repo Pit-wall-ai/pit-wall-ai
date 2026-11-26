@@ -134,3 +134,12 @@ def test_tyre_age_is_counted_once():
 def test_laps_remaining_uses_the_scheduled_total():
     out = features.build_features(small_race(n_laps=6)).set_index("lap_number")
     assert out.loc[2, "laps_remaining"] == 4
+
+
+def test_labels_are_written_as_0_or_1_not_0_point_0(tmp_path):
+    out = features.build_features(small_race(pit_laps=(3,)))
+    path = tmp_path / "matrix.csv"
+    out.to_csv(path, index=False)
+    text = path.read_text()
+    assert "0.0" not in " ".join(line.split(",")[-3] for line in text.splitlines()[1:])
+    assert str(out["stop_k1"].dtype) == "Int64"

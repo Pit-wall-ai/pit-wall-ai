@@ -157,6 +157,9 @@ def build_features(lap_state):
     df = add_tyre_age_compound(df)
     df = add_delta_to_ahead(df)
     df = add_labels(df)
+    # Entiers "nullables" (Int64) : 0 ou 1 au lieu de 0.0 ou 1.0, et les valeurs vides restent vides
+    for column in LABELS + ["stint_number", "lap_number_stint", "total_tyre_age", "laps_remaining"]:
+        df[column] = df[column].astype("Int64")
     columns = KEYS + ["season", "race_date", "split"] + FEATURES + LABELS
     return df[columns].sort_values(KEYS).reset_index(drop=True)
 
