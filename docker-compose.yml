@@ -12,8 +12,8 @@ services:
       PYTHONPATH: /opt/airflow/src # so the tasks can "import pitwall"
       AWS_PROFILE: pitwall # the profile used by "aws login --profile pitwall"
       PITWALL_S3_BUCKET: pitwall-ai-data
-      # boto3 needs the CRT to refresh "aws login" sessions. Installed at each start: dev only.
-      _PIP_ADDITIONAL_REQUIREMENTS: "boto3[crt]"
+      # Install S3 and Silver ETL dependencies at start in the development container.
+      _PIP_ADDITIONAL_REQUIREMENTS: "boto3[crt] pandas==3.1.1"
     volumes:
       - ./dags:/opt/airflow/dags # the DAG files
       - ./src:/opt/airflow/src # the pitwall package
