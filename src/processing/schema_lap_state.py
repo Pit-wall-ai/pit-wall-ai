@@ -41,7 +41,7 @@ lap_state_schema = DataFrameSchema(
             description="Number of the lap just completed (N).",
         ),
         "date_start": Column(
-            pd.DatetimeTZDtype(unit="ns", tz="UTC"),
+            pd.DatetimeTZDtype(unit="us", tz="UTC"),
             nullable=True,
             description="UTC timestamp of the start of lap N.",
         ),
