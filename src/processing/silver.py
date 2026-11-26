@@ -41,6 +41,41 @@ STATUS_BY_YEAR = {
     },
 }
 
+# Scheduled number of laps of each race (known before the start).
+# Source: highest lap in OpenF1 laps.json, checked against F1 DataWeb (f1-data.com) and official results.
+# To confirm: Canada (68, the usual Montreal distance is 70).
+
+SCHEDULED_LAPS = {
+    "11234_australian-grand-prix": 58,
+    "11245_chinese-grand-prix": 56,
+    "11253_japanese-grand-prix": 53,
+    "11280_miami-grand-prix": 57,
+    "11291_canadian-grand-prix": 68,
+    "11299_monaco-grand-prix": 78,
+    "11307_barcelona-grand-prix": 66,
+    "11315_austrian-grand-prix": 71,
+    "11326_british-grand-prix": 52,
+    "11334_belgian-grand-prix": 44,
+    "11342_hungarian-grand-prix": 70,
+    "11353_dutch-grand-prix": 72,
+    "11361_italian-grand-prix": 53,
+    "11369_spanish-grand-prix": 57,
+    "11377_azerbaijan-grand-prix": 51,
+    "11388_singapore-grand-prix": 62,
+    "11396_united-states-grand-prix": 56,
+    "11404_mexico-city-grand-prix": 71,
+    "11412_sao-paulo-grand-prix": 71,
+    "11420_las-vegas-grand-prix": 50,
+    "11731_bahrain-grand-prix": 55,
+}
+
+def scheduled_total_laps(course, observed_max):
+    """Scheduled number of laps of the race. If the race is unknown, use the highest lap seen."""
+    if course in SCHEDULED_LAPS:
+        return SCHEDULED_LAPS[course]
+    print(f"   WARNING: no scheduled laps for {course}, using the highest lap number ({observed_max})")
+    return observed_max
+
 
 # ---------------------------------------------------------------------------
 # Reading
@@ -311,6 +346,7 @@ def process_race(folder, year, *, audit=None):
     inputs = {name: audit.read(folder, name, session) for name in SCHEMAS if name != "laps.json"}
     if laps.empty:
         raise NoValidLaps("No valid completed laps")
+    laps["total_laps"] = scheduled_total_laps(folder.name, laps["lap_number"].max())   
     raw_stints = inputs["stints.json"]
     laps = add_tyre_state(laps, raw_stints)
     stints = find_stints(raw_stints)
