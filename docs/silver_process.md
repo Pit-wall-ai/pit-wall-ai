@@ -35,7 +35,6 @@ Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (re
 
 ## 4. Points to validate together
 - `compound`: 2 `UNKNOWN` rows. Add it to the allowed values?
-- `gap_to_behind` uses the arrival time of the car behind: a few seconds "from the future". To avoid as a feature?
 - 60 s threshold: a few stops of 62 to 66 s (Monaco, laps 67-68) are rejected.
 
 ## 5. 2026 result
