@@ -90,3 +90,9 @@ def test_replay_state_is_stable_when_future_data_is_removed():
     pd.testing.assert_frame_equal(
         full.iloc[:2][silver.TYRE_COLUMNS], early[silver.TYRE_COLUMNS], check_dtype=False,
     )
+def test_total_laps_uses_the_scheduled_number():
+    assert silver.scheduled_total_laps("11420_las-vegas-grand-prix", 49) == 50
+
+
+def test_total_laps_falls_back_on_highest_lap_for_unknown_race():
+    assert silver.scheduled_total_laps("unknown-race", 40) == 40
