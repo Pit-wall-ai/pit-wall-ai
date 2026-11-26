@@ -1,6 +1,6 @@
-# 📋 Data Contract: `lap_state`
+# 🥈 Silver Layer Schema: `lap_state`
 
-**Version:** 1.0
+**Version:** 1.1
 **Status:** Active
 **Granularity:** One row per Grand Prix (`session_key`), driver (`driver_number`), and completed lap (`lap_number`).
 
@@ -28,7 +28,7 @@
 | `total_laps` | `int64` | No | `>= lap_number` | Static reference dict | Scheduled total laps for the Grand Prix (known pre-race). |
 | `is_pit_out_lap` | `bool` | No | `True`, `False` | `laps` | `True` if the driver exited the pit lane at the start of lap $N$. |
 | `stint_number` | `int64` | No | `>= 1` | `stints` | Current stint count for the driver up to lap $N$. |
-| `compound` | `string` | No | `SOFT`, `MEDIUM`, `HARD`, `INTERMEDIATE`, `WET` | `stints` | Tire compound fitted on the car during lap $N$. |
+| `compound` | `string` | No | `SOFT`, `MEDIUM`, `HARD`, `INTERMEDIATE`, `WET`, `UNKNOWN` | `stints` | Tire compound fitted on the car during lap $N$. |
 | `tyre_age_laps` | `int64` | No | `>= 1` | `stints` | Laps completed on the current set of tires at the end of lap $N$. |
 | `tyre_age_at_start` | `int64` | No | `>= 0` | `stints` | Tire age at the start of the stint (accounts for scrubbed/used tires). |
 | `pit_stops_so_far` | `int64` | No | `>= 0` | `pit` | Cumulative true pit stops completed up to and including lap $N$. |
@@ -52,5 +52,3 @@
 | `position` | `int64` | No | `1..22` | `laps` (computed) | Race classification position at the end of lap $N$. |
 | `gap_to_leader` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds since the first car completed lap $N$ (`0.0` for P1). |
 | `gap_to_ahead` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds since the previous car completed lap $N$ (`NaN` for P1). |
-| `gap_to_behind` | `float64` | Yes | `>= 0.0` | `laps` (computed) | Seconds until the following car completed lap $N$ (`NaN` for last car). |
-
