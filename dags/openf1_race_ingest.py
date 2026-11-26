@@ -37,7 +37,7 @@ def openf1_race_ingest():
 
     @task
     def publish_silver(**context):
-        """Build both annual Silver views from S3 and publish the CSVs."""
+        """Build the annual Silver lap state from S3 and publish the CSVs."""
         import boto3
 
         from processing.silver_s3 import publish_season

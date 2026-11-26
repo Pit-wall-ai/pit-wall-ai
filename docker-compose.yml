@@ -13,7 +13,7 @@ services:
       AWS_PROFILE: pitwall # the profile used by "aws login --profile pitwall"
       PITWALL_S3_BUCKET: pitwall-ai-data
       # Install S3 and Silver ETL dependencies at start in the development container.
-      _PIP_ADDITIONAL_REQUIREMENTS: "boto3[crt] pandas==3.1.1"
+      _PIP_ADDITIONAL_REQUIREMENTS: "boto3[crt] pandas==3.1.1 pandera[pandas]==0.36.0"
     volumes:
       - ./dags:/opt/airflow/dags # the DAG files
       - ./src:/opt/airflow/src # the pitwall package

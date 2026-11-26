@@ -1,16 +1,14 @@
 """Build annual Silver outputs from the Race sessions stored in S3 Bronze."""
 
 import json
+import logging
 from collections import defaultdict
 from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from processing.silver import main as build_silver
-
-
-REQUIRED_TABLES = {"laps.json", "stints.json", "pit.json"}
-OPTIONAL_TABLES = {"race_control.json", "weather.json", "team_radio.json", "position.json", "intervals.json"}
+from processing.silver_validation import REQUIRED_TABLES, SCHEMAS, ValidationAudit
 
 
 def stage_bronze(s3, bucket, year, root, required_session=None):
@@ -42,7 +40,7 @@ def stage_bronze(s3, bucket, year, root, required_session=None):
         staged_keys.add(session)
         destination = root / prefix / folder
         destination.mkdir(parents=True, exist_ok=True)
-        for filename in sorted(files & (REQUIRED_TABLES | OPTIONAL_TABLES)):
+        for filename in sorted(files & SCHEMAS.keys()):
             s3.download_file(bucket, f"{prefix}{folder}/{filename}", str(destination / filename))
 
     if not staged_keys:
@@ -57,27 +55,44 @@ def publish_season(s3, bucket, year, *, required_session=None):
     year = str(year)
     if len(year) != 4 or not year.isascii() or not year.isdigit():
         raise ValueError("Expected a four-digit season")
+    audit = ValidationAudit()
+    prefix = f"silver/openf1/{year}/"
+    load_prefix = f"{prefix}loads/{audit.load_id}/"
+
+    def upload_audit(root, status, error=None):
+        report, rejected = audit.write(root / prefix, year, status, error=error)
+        keys = {"rejected/rows.csv": load_prefix + "rejected/rows.csv",
+                "load_report.json": load_prefix + "load_report.json"}
+        s3.upload_file(str(rejected), bucket, keys["rejected/rows.csv"], ExtraArgs={"ContentType": "text/csv"})
+        s3.upload_file(str(report), bucket, keys["load_report.json"], ExtraArgs={"ContentType": "application/json"})
+        return keys
+
     with TemporaryDirectory(prefix="pitwall-silver-") as directory:
         root = Path(directory)
-        races = stage_bronze(s3, bucket, year, root, required_session)
-        outputs = build_silver(year, root=root, strict=True)
-        digest = sha256()
-        for path in outputs:
-            with path.open("rb") as source:
-                digest.update(file_digest(source, "sha256").digest())
-        prefix = f"silver/openf1/{year}/"
-        files = {}
-        for path in outputs:
-            key = f"{prefix}runs/{digest.hexdigest()}/{path.name}"
-            s3.upload_file(str(path), bucket, key, ExtraArgs={"ContentType": "text/csv"})
-            files[path.name] = key
-        # Switch readers to this snapshot only after every object is in S3.
-        manifest = f"{prefix}latest.json"
-        s3.put_object(
-            Bucket=bucket, Key=manifest, ContentType="application/json",
-            Body=json.dumps({"season": int(year), "files": files}).encode(),
-        )
-        locations = [f"s3://{bucket}/{key}" for key in files.values()]
-        locations.append(f"s3://{bucket}/{manifest}")
+        try:
+            races = stage_bronze(s3, bucket, year, root, required_session)
+            outputs = build_silver(year, root=root, strict=True, audit=audit)
+            digest = sha256()
+            for path in outputs:
+                with path.open("rb") as source:
+                    digest.update(file_digest(source, "sha256").digest())
+            files = {}
+            for path in outputs:
+                key = f"{prefix}runs/{digest.hexdigest()}/{path.name}"
+                s3.upload_file(str(path), bucket, key, ExtraArgs={"ContentType": "text/csv"})
+                files[path.name] = key
+            files.update(upload_audit(root, "published"))
+            manifest = f"{prefix}latest.json"
+            s3.put_object(
+                Bucket=bucket, Key=manifest, ContentType="application/json",
+                Body=json.dumps({"season": int(year), "load_id": audit.load_id, "files": files}).encode(),
+            )
+        except Exception as error:
+            try:
+                upload_audit(root, "failed", error=str(error))
+            except Exception:
+                logging.getLogger(__name__).exception("Could not publish failure report for load %s", audit.load_id)
+            raise
+        locations = [f"s3://{bucket}/{key}" for key in [*files.values(), manifest]]
     print(f"Published Silver for {races} staged Race sessions: {locations}")
     return locations

@@ -1,12 +1,12 @@
 # Silver OpenF1: how it is built, and why
 
 ## 1. In one sentence
-Silver turns the raw OpenF1 JSON files (Bronze) into **one CSV per year**: `lap_state.csv`, one row per **driver and per lap**, with only what is known **at the end of the lap**. No model, no features: that is the job of Gold.
+Silver turns the raw OpenF1 JSON files (Bronze) into a shared annual `lap_state.csv`, one row per driver and per lap. Batch and replay share the lap-end observations. Gold uses the historical stop annotations to build labels.
 
 | Layer | Content |
 |---|---|
 | Bronze | raw JSON, never modified |
-| Silver | `lap_state`: cleaned data, one row per driver and per lap (28 columns, Guillaume's data contract + `course`) |
+| Silver | `lap_state`: cleaned data, one row per driver and per lap, with the columns in the data contract |
 | Gold | features, label "stop within the next 2 laps", walk-forward split |
 
 Code: `src/processing/silver.py` (one function per step), tests in `tests/test_silver.py`.
@@ -14,7 +14,7 @@ Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (re
 
 ## 2. The 7 steps (one race at a time)
 1. **Laps**: read `laps.json`, remove duplicates, compute the end time of each lap. A lap without an end time (last lap of a driver who retires) is dropped.
-2. **Stints**: remove "ghost" stints (same compound and fewer than 3 laps). From the rest we get compound, stint number and tyre age.
+2. **Stints**: the opening set and directly timed matching out-laps supply tyre state. Historical ghost-stint filtering is used in stop detection.
 3. **Pit stops**: a stop from `pit.json` is a *real stop* if it matches the start of a real stint. Otherwise it is rejected with a reason.
 4. **Track status**: GREEN, YELLOW, VSC, SC or RED, from `race_control.json` (the most severe one during the lap).
 5. **Weather**: last known measure at the end of the lap (10 minutes old at most).
