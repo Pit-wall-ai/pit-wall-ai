@@ -28,7 +28,7 @@ PIT_MAX_SEC = 60                                          # a longer stop = red 
 WEATHER = ["rainfall", "track_temperature", "air_temperature", "humidity", "pressure", "wind_speed",
            "wind_direction"]
 COLUMNS = list(lap_state_schema.columns)
-TYRE_COLUMNS = ["stint_number", "compound", "tyre_age_laps", "tyre_age_at_start"]
+TYRE_COLUMNS = ["stint_number", "compound", "lap_number_stint", "tyre_age_at_start"]
 
 # Known status of the races (any other race = "ok")
 STATUS_BY_YEAR = {
@@ -291,14 +291,14 @@ def directly_timed(laps):
 
 
 def add_tyre_state(laps, stints):
-    """Use the opening set and subsequent changes observed on timed out-laps."""
-    timed = laps.loc[directly_timed(laps)].sort_values([*DRIVER, "date_end", "lap_number"])
+    """Use the opening set and subsequent changes observed on out-laps."""
+    ordered = laps.sort_values([*DRIVER, "date_end", "lap_number"])
     stints_by_driver = {
         driver: rows.set_index("lap_start")[["compound", "tyre_age_at_start"]].to_dict("index")
         for driver, rows in stints.groupby(DRIVER)
     }
     states = []
-    for driver, driver_laps in timed.groupby(DRIVER, sort=False):
+    for driver, driver_laps in ordered.groupby(DRIVER, sort=False):
         starts = stints_by_driver.get(driver, {})
         fitted = starts.get(1)
         fitted_lap = 1
@@ -319,10 +319,10 @@ def add_tyre_state(laps, stints):
             if fitted is None:
                 states.append((None, None, None, None))
             else:
-                age = fitted["tyre_age_at_start"]
-                current_age = age + number - fitted_lap + 1 if pd.notna(age) else None
-                states.append((stint_number, fitted["compound"], current_age, age))
-    tyres = pd.DataFrame(states, index=timed.index, columns=TYRE_COLUMNS)
+                tyre_age_at_start = fitted["tyre_age_at_start"]
+                lap_number_stint = number - fitted_lap + 1
+                states.append((stint_number, fitted["compound"], lap_number_stint, tyre_age_at_start))
+    tyres = pd.DataFrame(states, index=ordered.index, columns=TYRE_COLUMNS)
     return laps.join(tyres)
 
 
@@ -346,7 +346,7 @@ def process_race(folder, year, *, audit=None):
     inputs = {name: audit.read(folder, name, session) for name in SCHEMAS if name != "laps.json"}
     if laps.empty:
         raise NoValidLaps("No valid completed laps")
-    laps["total_laps"] = scheduled_total_laps(folder.name, laps["lap_number"].max())   
+    laps["total_laps"] = scheduled_total_laps(folder.name, laps["lap_number"].max())
     raw_stints = inputs["stints.json"]
     laps = add_tyre_state(laps, raw_stints)
     stints = find_stints(raw_stints)
@@ -363,7 +363,7 @@ def process_race(folder, year, *, audit=None):
 
     laps["tyre_age_at_start"] = laps["tyre_age_at_start"].astype("Int64")
     laps["stint_number"] = laps["stint_number"].astype("Int64")
-    laps["tyre_age_laps"] = laps["tyre_age_laps"].astype("Int64")
+    laps["lap_number_stint"] = laps["lap_number_stint"].astype("Int64")
     return laps[COLUMNS].sort_values(KEYS).reset_index(drop=True), stops
 
 
@@ -408,7 +408,7 @@ def main(year, *, root=None, strict=False, audit=None):
         report.append({
             "course": course, "drivers": n_drivers, "laps": len(lap_state), "raw_stops": len(stops),
             "replay_laps": int(directly_timed(lap_state).sum()),
-            "replay_laps_with_tyre_state": int(lap_state[["compound", "tyre_age_laps"]].notna().all(axis=1).sum()),
+            "replay_laps_with_tyre_state": int(lap_state[["compound", "lap_number_stint"]].notna().all(axis=1).sum()),
             "real_stops": n_stops, "real_stops_per_driver": round(n_stops / n_drivers, 2),
             "neutralised_laps": int(lap_state["track_status"].isin(["SC", "VSC"]).sum()),
             "red_flag_laps": int((lap_state["track_status"] == "RED").sum()),

@@ -85,7 +85,7 @@ def test_replay_state_is_stable_when_future_data_is_removed():
         silver.prepare_laps(laps.iloc[:2], "2026"), stints.iloc[:1].assign(lap_end=2),
     )
     assert list(full["compound"]) == ["MEDIUM", "MEDIUM", "HARD", "HARD"]
-    assert list(full["tyre_age_laps"]) == [3, 4, 1, 2]
+    assert list(full["lap_number_stint"]) == [1, 2, 1, 2]
     assert list(full["stint_number"]) == [1, 1, 2, 2]
     pd.testing.assert_frame_equal(
         full.iloc[:2][silver.TYRE_COLUMNS], early[silver.TYRE_COLUMNS], check_dtype=False,

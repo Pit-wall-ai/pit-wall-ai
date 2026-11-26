@@ -41,7 +41,7 @@ lap_state_schema = DataFrameSchema(
             description="Number of the lap just completed (N).",
         ),
         "date_start": Column(
-            pd.DatetimeTZDtype(unit="us", tz="UTC"),
+            pd.DatetimeTZDtype(unit="ns", tz="UTC"),
             nullable=True,
             description="UTC timestamp of the start of lap N.",
         ),
@@ -75,11 +75,11 @@ lap_state_schema = DataFrameSchema(
             checks=Check.isin(ALLOWED_COMPOUNDS),
             description="Latest tyre compound observed by the end of lap N.",
         ),
-        "tyre_age_laps": Column(
+        "lap_number_stint": Column(
             "Int64",
-            nullable=True,
+            nullable=False,
             checks=Check.ge(1),
-            description="Cumulative laps on the observed tyre set, including known prior usage.",
+            description="Laps completed on the current stint at the end of lap $N$.",
         ),
         "tyre_age_at_start": Column(
             "Int64",
