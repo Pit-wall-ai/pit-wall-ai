@@ -1,26 +1,24 @@
 #!/usr/bin/env python3
-"""Télécharge l'historique gratuit d'OpenF1 : un fichier JSON par course et par table.
+"""Download free historical OpenF1 data as one JSON file per race and table.
 
-Pour chaque course terminée de la saison demandée, le script récupère les pilotes,
-les tours, les arrêts aux stands, les relais de pneus, la météo, les messages de la
-direction de course, les positions, les écarts, les dépassements, le classement, la
-grille et les radios, puis les range ainsi :
+For each completed race in the requested season, download drivers, laps, pit stops,
+tyre stints, weather, race control messages, positions, gaps, overtakes, results,
+the starting grid and team radio. Store the files in this layout:
 
-    data/raw/2026/meetings.json, sessions.json    le calendrier de la saison
-    data/raw/2026/11412_sao-paulo-grand-prix/     une course : un fichier JSON par table
-    data/journal.csv                              toutes les requêtes faites
+    data/raw/2026/meetings.json, sessions.json    season calendar
+    data/raw/2026/11412_sao-paulo-grand-prix/     race folder with one JSON file per table
+    data/journal.csv                             request log
 
-    python3 download_openf1.py                     # les courses de 2026
-    python3 download_openf1.py --years 2025 2026   # deux saisons
+    python3 download_openf1.py                    # 2026 races
+    python3 download_openf1.py --years 2025 2026   # two seasons
 
-Rien à installer : le script n'utilise que la bibliothèque standard (Python 3.9+).
-On peut le relancer : ce qui est déjà sur le disque n'est pas retéléchargé.
+The script can run with the Python 3.9+ standard library and resumes by skipping
+files already on disk.
 
-Le module sert aussi de bibliothèque : bronze.py y prend Client, TABLES et describe
-pour écrire les mêmes fichiers directement dans S3.
+The Bronze module uses Client, TABLES and describe to write the same files to S3.
 
-Source : https://openf1.org, projet non officiel, usage non commercial,
-30 requêtes par minute en accès gratuit (d'où la pause entre deux requêtes).
+Source: https://openf1.org, an unofficial project for non-commercial use.
+The script spaces requests to stay within the free limit of 30 requests per minute.
 """
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://api.openf1.org/v1"
-USER_AGENT = "pit-wall-jedha/1.0 (projet etudiant, usage non commercial)"
+USER_AGENT = "pit-wall-jedha/1.0 (student project, non-commercial use)"
 MIN_INTERVAL = 2.1  # seconds between two requests: the free tier allows 30 a minute
 TIMEOUT = 60  # seconds for one request
 LIVE_WINDOW = timedelta(minutes=30)  # a session stays paid until 30 minutes after its end
@@ -66,8 +64,8 @@ TABLES = [
 ]
 
 CALENDAR = [
-    ("meetings", "le calendrier : tous les Grands Prix de la saison, annulés compris"),
-    ("sessions", "toutes les séances de la saison : essais, qualifications, sprints, courses"),
+    ("meetings", "All Grands Prix in the season, including cancelled events"),
+    ("sessions", "All practice, qualifying, sprint and race sessions in the season"),
 ]
 
 
@@ -79,6 +77,7 @@ def say(text=""):
 
 def slug(text):
     plain = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    # Preserve the fallback used in existing race folder names.
     return re.sub(r"[^a-z0-9]+", "-", plain.lower()).strip("-") or "sans-nom"
 
 
@@ -92,16 +91,9 @@ def parse_date(value):
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 
-def fr_int(number):
-    return "{:,}".format(number).replace(",", " ")
-
-
-def fr_count(number, one, many):
-    return "{} {}".format(fr_int(number), one if number < 2 else many)
-
-
-def fr_lines(number):
-    return fr_count(number, "ligne", "lignes")
+def format_count(number, singular, plural):
+    formatted = "{:,}".format(number).replace(",", " ")
+    return "{} {}".format(formatted, singular if number == 1 else plural)
 
 
 def read_json(path):
@@ -159,7 +151,7 @@ class Client:
     def _pause(self, seconds, why):
         seconds = seconds * self.pause_scale
         if seconds > 0:
-            say("      {} : pause de {:.0f} s".format(why, seconds))
+            say("      {}. Waiting {:.0f} s.".format(why, seconds))
             time.sleep(seconds)
 
     def _log(self, table, params, status, rows, seconds):
@@ -170,6 +162,7 @@ class Client:
         with open(self.journal_path, "a", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             if is_new:
+                # Keep the existing request journal schema.
                 writer.writerow(["quand", "table", "filtre", "statut", "lignes", "secondes"])
             writer.writerow([
                 datetime.now().isoformat(timespec="seconds"), table, urlencode(params),
@@ -200,25 +193,31 @@ class Client:
                         body = gzip.decompress(body)
                 data = json.loads(body.decode("utf-8"))
                 if not isinstance(data, list):
-                    raise ValueError("réponse inattendue (ce n'est pas une liste)")
+                    raise ValueError("Unexpected response: expected a JSON list")
                 self._log(table, params, 200, len(data), time.monotonic() - started)
                 return data
             except HTTPError as error:
                 self._log(table, params, error.code, None, time.monotonic() - started)
                 if error.code == 404:  # the API answers "No results found." this way
                     return []
+                if error.code == 401:
+                    raise ApiError(
+                        f"OpenF1 denied anonymous access to {table} (HTTP 401). "
+                        "Free access, including access to historical data, may be suspended "
+                        "during a live session. Retry after the live window ends."
+                    ) from error
                 if error.code == 422:
-                    raise TooMuchData("trop de données demandées d'un coup (HTTP 422)")
+                    raise TooMuchData("The request covers too much data (HTTP 422)")
                 if error.code == 429:
                     rate_hits += 1
                     if rate_hits > 6:
-                        raise ApiError("limite de requêtes dépassée (HTTP 429)")
+                        raise ApiError("Rate limit exceeded (HTTP 429)")
                     self._pause(retry_after(error) or RATE_LIMIT_PAUSE,
-                                "limite de requêtes atteinte")
+                                "Rate limit reached")
                     continue
                 if error.code < 500:
-                    raise ApiError("refus du serveur (HTTP {})".format(error.code))
-                problem = "erreur du serveur (HTTP {})".format(error.code)
+                    raise ApiError("The server rejected the request (HTTP {})".format(error.code))
+                problem = "Server error (HTTP {})".format(error.code)
             except (OSError, ValueError, EOFError, zlib.error) as error:
                 self._log(table, params, "erreur", None, time.monotonic() - started)
                 problem = "{} ({})".format(error, type(error).__name__)
@@ -241,7 +240,7 @@ def load_calendar(client, year, year_dir):
         except ApiError as error:
             if not path.exists():
                 raise
-            say("  {} {} : {}. Le calendrier déjà sur le disque est utilisé.".format(
+            say("  {} {}: {}. Using the calendar saved on disk.".format(
                 name, year, error))
         if rows:
             write_json(path, rows)
@@ -308,11 +307,11 @@ def download_year(client, races, tables, refresh):
     todo = [(race, table, key) for race in races for table, key in tables
             if refresh or not (race["dir"] / (table + ".json")).exists()]
     if not todo:
-        say("  Tout est déjà sur le disque.")
+        say("  All requested files are already on disk.")
         return []
     minutes = len(todo) * max(client.min_interval, 0.3) / 60
-    say("  {} à faire, environ {:.0f} min (accès gratuit : 30 requêtes par minute).".format(
-        fr_count(len(todo), "requête", "requêtes"), max(1, minutes)))
+    say("  {} remaining, about {:.0f} min (free tier: 30 requests per minute).".format(
+        format_count(len(todo), "request", "requests"), max(1, minutes)))
     failures = []
     width = len(str(len(todo)))
     for index, (race, table, key) in enumerate(todo, 1):
@@ -321,10 +320,10 @@ def download_year(client, races, tables, refresh):
             rows = download_table(client, race, table, key)
         except ApiError as error:
             failures.append((race["name"], table, str(error)))
-            say("  {} : ÉCHEC, {}".format(label, error))
+            say("  {}: Failed. {}".format(label, error))
             continue
         write_json(race["dir"] / (table + ".json"), rows)
-        say("  {} : {}".format(label, fr_lines(len(rows))))
+        say("  {}: {}".format(label, format_count(len(rows), "row", "rows")))
     return failures
 
 
@@ -332,17 +331,17 @@ def download_year(client, races, tables, refresh):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        description="Télécharge l'historique gratuit d'OpenF1 (courses) en fichiers JSON.")
-    parser.add_argument("--years", nargs="+", type=int, default=[2026], metavar="ANNEE",
-                        help="saisons à télécharger, 2023 au plus tôt (défaut : 2026)")
-    parser.add_argument("--sessions", nargs="+", default=["Race"], metavar="SEANCE",
-                        help="types de séance, par exemple Race Sprint (défaut : Race)")
+        description="Download free historical OpenF1 race data as JSON files.")
+    parser.add_argument("--years", nargs="+", type=int, default=[2026], metavar="YEAR",
+                        help="seasons to download, starting from 2023 (default: 2026)")
+    parser.add_argument("--sessions", nargs="+", default=["Race"], metavar="SESSION",
+                        help="session types, for example Race Sprint (default: Race)")
     parser.add_argument("--no-intervals", action="store_true",
-                        help="ne pas télécharger les écarts, la table la plus lourde")
+                        help="skip the intervals table, the largest download")
     parser.add_argument("--refresh", action="store_true",
-                        help="tout retélécharger, même ce qui est déjà sur le disque")
-    parser.add_argument("--out", default=None, metavar="DOSSIER",
-                        help="dossier de sortie (défaut : data, à côté du script)")
+                        help="download all files again, including those already on disk")
+    parser.add_argument("--out", default=None, metavar="DIRECTORY",
+                        help="output directory (default: data next to the script)")
     parser.add_argument("--base-url", default=BASE_URL, help=argparse.SUPPRESS)
     parser.add_argument("--min-interval", type=float, default=MIN_INTERVAL, help=argparse.SUPPRESS)
     parser.add_argument("--pause-scale", type=float, default=1.0, help=argparse.SUPPRESS)
@@ -366,9 +365,9 @@ def main(argv=None):
     client = Client(args.base_url, min_interval, out / "journal.csv", args.pause_scale)
     now = datetime.now(timezone.utc)
 
-    say("OpenF1 · saisons : {} · séances : {}".format(
+    say("OpenF1 · Seasons: {} · Sessions: {}".format(
         ", ".join(str(y) for y in sorted(set(args.years))), ", ".join(args.sessions)))
-    say("Dossier : {}".format(out))
+    say("Output directory: {}".format(out))
 
     n_races, failures = 0, []
     try:
@@ -378,35 +377,35 @@ def main(argv=None):
             try:
                 meetings, sessions = load_calendar(client, year, year_dir)
             except ApiError as error:
-                say("Impossible de joindre OpenF1 : {}".format(error))
-                say("Vérifie ta connexion Internet, puis relance la même commande.")
+                say("Could not load the OpenF1 calendar: {}".format(error))
+                say("Run the same command after resolving the error.")
                 return 2
             done, cancelled, upcoming = pick_sessions(sessions, args.sessions, now)
             by_key = {meeting.get("meeting_key"): meeting for meeting in meetings}
             races = [describe(session, by_key, year_dir) for session in done]
             if not sessions:
-                say("{} : rien trouvé.".format(year))
+                say("{}: No sessions found.".format(year))
             else:
-                say("{} · terminées : {} · annulées : {} · à venir : {}".format(
+                say("{} · Completed: {} · Cancelled: {} · Upcoming: {}".format(
                     year, len(races), cancelled, upcoming))
             if races:
                 failures += download_year(client, races, tables, args.refresh)
             n_races += len(races)
     except KeyboardInterrupt:
         say("")
-        say("Interrompu. Relance la même commande : le téléchargement reprendra où il en était.")
+        say("Interrupted. Run the same command to resume the download.")
         return 130
 
     say("")
     if not n_races:
-        say("Aucune séance terminée à traiter.")
+        say("No completed sessions to process.")
         return 1
-    say("Terminé : {}, fichiers JSON dans {}".format(
-        fr_count(n_races, "séance", "séances"), out / "raw"))
+    say("Finished processing {}. JSON files are in {}.".format(
+        format_count(n_races, "session", "sessions"), out / "raw"))
     if failures:
         say("")
-        say("{} en échec. Relance la même commande : seul ce qui manque sera redemandé.".format(
-            fr_count(len(failures), "requête", "requêtes")))
+        say("{} failed. Run the command again without --refresh to download the remaining files.".format(
+            format_count(len(failures), "request", "requests")))
         return 1
     return 0
 

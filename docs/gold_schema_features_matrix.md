@@ -8,6 +8,20 @@
 
 **Produced by:** Shared Feature Engineering Module (`src/processing/features.py`)
 
+### Publish to S3
+
+Airflow publishes Gold after Silver and passes the Silver object key from the same DAG run.
+To publish a season from its current Silver manifest, run from the repository root with AWS credentials configured:
+
+```sh
+AWS_PROFILE=pitwall AWS_DEFAULT_REGION=eu-north-1 PYTHONPATH=src \
+  uv run python -m processing.gold_s3 2026 --bucket pitwall-ai-data
+```
+
+Consumers can read `gold/openf1/<year>/latest.json` and fetch the object named by
+`files["features_matrix.csv"]`. The manifest also records the source Silver object key
+and the Gold row count. The publisher updates the manifest after uploading the CSV.
+
 ## 1. Purpose & Parity Guarantee
 
 The `features_matrix` represents the **Gold layer** consumed identically by:
