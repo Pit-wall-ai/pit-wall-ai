@@ -29,7 +29,7 @@
 | `is_pit_out_lap` | `bool` | Yes | `True`, `False` | `laps` | `True` if the driver exited the pit lane at the start of lap $N$. Null for unavailable observations. |
 | `stint_number` | `int64` | Yes | `>= 1` | `stints`, `laps` | Count of observed sets when the current set is known. |
 | `compound` | `string` | Yes | `SOFT`, `MEDIUM`, `HARD`, `INTERMEDIATE`, `WET`, `UNKNOWN` | `stints`, `laps` | Latest tyre compound based on the opening stint or a completed matching out-lap. Bronze `TEST_UNKNOWN` is normalized to `UNKNOWN`. |
-| `lap_number_stint` | `int64` | No | `>= 1` | `stints` | Laps completed on the current stint at the end of lap $N$. |
+| `lap_number_stint` | `int64` | Yes | `>= 1` | `stints` | Laps completed on the current stint at the end of lap $N$. |
 | `tyre_age_at_start` | `int64` | Yes | `>= 0` | `stints` | Tire age at the start of the stint (accounts for scrubbed/used tires). Null when unknown. |
 | `pit_stops_so_far` | `int64` | No | `>= 0` | `pit` | Cumulative true pit stops completed up to and including lap $N$. |
 | `track_status` | `string` | No | `GREEN`, `YELLOW`, `VSC`, `SC`, `RED` | `race_control` | Most restrictive track status active during lap $N$. |
