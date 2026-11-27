@@ -23,4 +23,4 @@ USER appuser
 
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8501
-CMD ["streamlit", "run", "app/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+CMD ["streamlit", "run", "src/dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
