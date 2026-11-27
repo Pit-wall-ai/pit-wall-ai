@@ -1,0 +1,8 @@
+# Public entry point: HTTPS with an automatic certificate, a password, then the dashboard.
+# {$...} values come from the instance's .env.
+{$SITE_ADDRESS} {
+	basic_auth {
+		{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
+	}
+	reverse_proxy dashboard:8501
+}

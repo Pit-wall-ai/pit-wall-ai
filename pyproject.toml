@@ -14,6 +14,7 @@ dependencies = [
     "boto3[crt]>=1.44.9",
     "pandas>=3.1.1",
     "pandera>=0.36.0",
+    "streamlit>=1.67.0",
 ]
 
 [project.scripts]
