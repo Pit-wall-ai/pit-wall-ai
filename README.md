@@ -108,7 +108,7 @@ docker compose up -d
 ### Run the minimal dashboard
 
 ```bash
-uv run --locked streamlit run src/dashboard/app.py
+uv run --locked streamlit run app/dashboard.py
 ```
 
 Open [the dashboard](http://localhost:8501). It starts with simulated predictions and accepts a CSV that follows the [prediction contract](docs/dashboard_prediction_contract.md).
@@ -118,14 +118,14 @@ Open [the dashboard](http://localhost:8501). It starts with simulated prediction
 ```text
 pit-wall/
 ├── dags/                  # Airflow DAGs (post-race ingestion)
-├── data/                  # Local sample datasets and validation schemas
-├── src/
-│   ├── ingestion/         # OpenF1 API connectors and S3 loaders
-│   ├── processing/        # Data cleaning, quality checks, and shared feature engineering
-│   ├── models/            # Baseline, ML training, walk-forward backtesting
+├── app/                   # Streamlit entry point
+├── docs/                  # Data contracts and runbooks
+├── src/pitwall/           # Installable Python package
+│   ├── ingestion/         # OpenF1 downloader and Bronze S3 ingestion
+│   ├── processing/        # Silver and Gold transforms, validation, and S3 publishing
+│   ├── models/            # Walk-forward backtesting and model evaluation
 │   ├── replay/            # Lap-by-lap race simulator
-│   ├── agent/             # Prompts, LLM logic, and strategic guardrails
-│   └── dashboard/         # Streamlit application
+│   └── dashboard/         # Dashboard rendering and prediction CSV handling
 ├── tests/                 # Unit tests and batch/streaming parity tests
 ├── docker-compose.yml     # Service orchestration
 ├── pyproject.toml         # Project dependencies

@@ -1,7 +1,7 @@
 """Silver OpenF1: Bronze (JSON) -> lap_state.csv (one row per driver and per lap).
 
 Usage:
-    python silver.py 2026
+    python -m pitwall.processing.silver 2026
 
 Data is read from  <PITWALL_DATA_DIR>/bronze/openf1/<year>/<race>/*.json
 and written to     <PITWALL_DATA_DIR>/silver/openf1/<year>/:
@@ -15,12 +15,8 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 
-if __package__:
-    from .schema_lap_state import lap_state_schema, read_lap_state_csv
-    from .silver_validation import SCHEMAS, ValidationAudit
-else:
-    from schema_lap_state import lap_state_schema, read_lap_state_csv
-    from silver_validation import SCHEMAS, ValidationAudit
+from .schema_lap_state import lap_state_schema, read_lap_state_csv
+from .silver_validation import SCHEMAS, ValidationAudit
 
 KEYS = ["session_key", "driver_number", "lap_number"]    # one row = one driver on one lap
 DRIVER = ["session_key", "driver_number"]

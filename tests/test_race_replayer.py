@@ -5,9 +5,9 @@ import pandas as pd
 import pandera.errors as pa_errors
 import pytest
 
-from src.processing.schema_lap_state import lap_state_schema
-from src.processing.features import build_features
-from src.replay.race_replayer import RaceReplayer
+from pitwall.processing.features import build_features
+from pitwall.processing.schema_lap_state import lap_state_schema
+from pitwall.replay.race_replayer import RaceReplayer
 
 
 

@@ -9,7 +9,7 @@ Silver turns the raw OpenF1 JSON files (Bronze) into a shared annual `lap_state.
 | Silver | `lap_state`: cleaned data, one row per driver and per lap, with the columns in the data contract |
 | Gold | features, label "stop within the next 2 laps", walk-forward split |
 
-Code: `src/processing/silver.py` (one function per step), tests in `tests/test_silver.py`.
+Code is in `src/pitwall/processing/silver.py` (one function per step), with tests in `tests/test_silver.py`.
 Outputs in `data/silver/openf1/<YEAR>/`: `lap_state.csv`, `pit_rejected.csv` (rejected stops + reason), `quality_report_<YEAR>.csv`.
 
 ## 2. The 7 steps (one race at a time)

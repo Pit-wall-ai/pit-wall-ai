@@ -47,7 +47,7 @@ def openf1_race_ingest():
         """Build the annual Silver lap state from S3 and publish the CSVs."""
         import boto3
 
-        from processing.silver_s3 import publish_season
+        from pitwall.processing.silver_s3 import publish_season
 
         bucket = os.environ["PITWALL_S3_BUCKET"]
         locations = publish_season(
@@ -61,7 +61,7 @@ def openf1_race_ingest():
         """Publish Gold from the exact Silver snapshot produced by this run."""
         import boto3
 
-        from processing.gold_s3 import publish_season
+        from pitwall.processing.gold_s3 import publish_season
 
         return publish_season(
             boto3.client("s3"), os.environ["PITWALL_S3_BUCKET"], context["params"]["year"],

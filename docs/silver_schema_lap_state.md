@@ -7,7 +7,7 @@
 ## 1. Architectural Separation: `lap_state` vs. Derived Features
 
 1. **`lap_state` (This Contract — Clean Zone "Silver")**: Contains **point-in-time factual observations** extracted and computed from the raw OpenF1 tables (`laps`, `stints`, `pit`, `race_control`, `weather`, `team_radio`). This schema is frozen so the ETL, Replayer, LLM Agent, and Streamlit UI can be built independently.
-2. **`features_matrix` (Downstream Shared Module)**: Computed *from* `lap_state` by the shared feature engineering module (`src/processing/features.py`) using strictly causal windows ($\le N$).
+2. **`features_matrix` (Downstream Shared Module)**: Computed *from* `lap_state` by the shared feature engineering module (`src/pitwall/processing/features.py`) using strictly causal windows ($\le N$).
 
 ## 2. Core Principles & Anti-Leakage Rules
 

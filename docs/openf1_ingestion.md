@@ -19,7 +19,7 @@
    `silver/openf1/2026/latest.json` for the Silver CSV keys.
 
 The DAG is manually triggered. The Silver task validates the staged Bronze
-inputs before publishing. See [Silver outputs](../../../docs/README_silver.md).
+inputs before publishing. See [Silver outputs](README_silver.md).
 
 ## OpenF1 HTTP 401
 

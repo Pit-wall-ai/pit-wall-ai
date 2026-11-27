@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from src.dashboard.predictions import (
+from pitwall.dashboard.predictions import (
     COLUMNS,
     CONTEXT_COLUMNS,
     read_predictions,
@@ -65,7 +65,7 @@ def test_dashboard_displays_mock_then_uses_same_ui_for_import(monkeypatch):
     st = pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
-    app = Path(__file__).resolve().parents[1] / "src" / "dashboard" / "app.py"
+    app = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
     dashboard = AppTest.from_file(str(app)).run()
     assert not dashboard.exception
     assert [node.proto.popover.label for node in dashboard.get("popover")] == [
