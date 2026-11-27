@@ -1,0 +1,191 @@
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Iterator
+import numpy as np
+import pandas as pd
+from sklearn.metrics import average_precision_score, brier_score_loss
+
+
+@dataclass
+class WalkForwardStep:
+    step_idx: int
+    session_key: int
+    race_date: str
+    train_df: pd.DataFrame
+    test_df: pd.DataFrame
+
+
+def iter_walk_forward(
+    gold_df: pd.DataFrame,
+    target_season: int = 2026,
+    min_train_races: int = 5,
+    holdout_sessions: set[int] | None = {11420}, # Las Vegas => Don't train on holdout
+) -> Iterator[WalkForwardStep]:
+    """Yield chronological (train_df, test_df) splits for a given season."""
+    holdout_sessions = holdout_sessions or set()
+    df = gold_df[~gold_df["session_key"].isin(holdout_sessions)].copy()
+
+    # Order 2026 races chronologically
+    season_races = (
+        df[df["season"] == target_season][["session_key", "race_date"]]
+        .drop_duplicates()
+        .sort_values(["race_date", "session_key"])
+        .reset_index(drop=True)
+    )
+
+    historical_df = df[df["season"] < target_season]
+
+    for idx in range(min_train_races, len(season_races)):
+        test_row = season_races.iloc[idx]
+        test_session = int(test_row["session_key"])
+        past_sessions = set(season_races.iloc[:idx]["session_key"])
+
+        train_df = pd.concat(
+            [historical_df, df[df["session_key"].isin(past_sessions)]],
+            ignore_index=True,
+        )
+        test_df = df[df["session_key"] == test_session].copy()
+
+        yield WalkForwardStep(
+            step_idx=idx,
+            session_key=test_session,
+            race_date=str(test_row["race_date"]),
+            train_df=train_df,
+            test_df=test_df,
+        )
+
+
+def evaluate_race_predictions(
+    race_df: pd.DataFrame,
+    probs: np.ndarray,
+    target_col: str = "stop_k2",
+    threshold: float = 0.40,
+    exclude_sc_stops: bool = True,
+) -> dict:
+    """Compute pit-wall metrics (lead time, false alarms, PR-AUC) for one Grand Prix."""
+    df = race_df.copy()
+    df["prob"] = probs
+    df["alert"] = df["prob"] >= threshold
+    df = df[df[target_col].notna()].sort_values(["driver_number", "lap_number"])
+
+    # Optionally exclude opportunistic pit stops triggered under SC/VSC
+    if exclude_sc_stops and "track_status" in df.columns:
+        df = df[~df["track_status"].isin(["SC", "VSC"])]
+
+    y_true = df[target_col].astype(int).to_numpy()
+    y_prob = df["prob"].to_numpy()
+
+    pr_auc = average_precision_score(y_true, y_prob) if y_true.sum() > 0 else np.nan
+    brier = brier_score_loss(y_true, y_prob)
+
+    # Event-level lead time & false alarms per driver
+    lead_times = []
+    false_alarms = 0
+    total_true_stops = 0
+
+    for _, d_laps in df.groupby("driver_number"):
+        # Identify actual pit stop laps (where stop_k1 transitions to 1)
+        pit_laps = d_laps.loc[d_laps["stop_k1"] == 1, "lap_number"] + 1
+        for pit_lap in pit_laps:
+            total_true_stops += 1
+            # Look at alerts raised 1 to 3 laps before the pit stop
+            window = d_laps[
+                (d_laps["lap_number"] >= pit_lap - 3)
+                & (d_laps["lap_number"] <= pit_lap - 1)
+                & d_laps["alert"]
+            ]
+            if not window.empty:
+                first_alert_lap = int(window["lap_number"].min())
+                lead_times.append(int(pit_lap - first_alert_lap))
+
+        # False alarms: alert raised when no pit stop occurs within the next 2 laps
+        fa_mask = d_laps["alert"] & (d_laps[target_col] == 0)
+        # Count distinct false-alarm episodes (avoid double-counting consecutive laps)
+        fa_episodes = fa_mask & (~fa_mask.shift(1, fill_value=False))
+        false_alarms += int(fa_episodes.sum())
+
+    return {
+        "true_stops": total_true_stops,
+        "detected_stops": len(lead_times),
+        "recall_stops": round(len(lead_times) / total_true_stops, 3) if total_true_stops else np.nan,
+        "mean_lead_laps": round(float(np.mean(lead_times)), 2) if lead_times else 0.0,
+        "false_alarms": false_alarms,
+        "pr_auc": round(float(pr_auc), 4) if not np.isnan(pr_auc) else np.nan,
+        "brier_score": round(float(brier), 4),
+    }
+
+def run_backtest(
+    gold_df: pd.DataFrame,
+    models: dict[str, Callable[[pd.DataFrame, pd.DataFrame], np.ndarray]],
+    target_season: int = 2026,
+    min_train_races: int = 5,
+    holdout_sessions: set[int] | None = None,
+    target_col: str = "stop_k2",
+    threshold: float = 0.40,
+    output_csv: str | Path | None = "reports/walk_forward_2026.csv",
+) -> pd.DataFrame:
+    """
+    Run walk-forward evaluation across all GP of target_season for multiple models,
+    compare against baseline, and optionally export a per-GP CSV report.
+    """
+    records = []
+
+    for step in iter_walk_forward(
+        gold_df,
+        target_season=target_season,
+        min_train_races=min_train_races,
+        holdout_sessions=holdout_sessions,
+    ):
+        for model_name, predict_fn in models.items():
+            probs = predict_fn(step.train_df, step.test_df)
+            metrics = evaluate_race_predictions(
+                race_df=step.test_df,
+                probs=probs,
+                target_col=target_col,
+                threshold=threshold,
+            )
+            records.append(
+                {
+                    "step": step.step_idx,
+                    "session_key": step.session_key,
+                    "race_date": step.race_date,
+                    "model": model_name,
+                    **metrics,
+                }
+            )
+
+    report_df = pd.DataFrame(records)
+
+    # Add delta columns vs baseline if a "baseline" model is provided
+    if not report_df.empty and "baseline" in models:
+        base = (
+            report_df[report_df["model"] == "baseline"]
+            .set_index("session_key")[["mean_lead_laps", "false_alarms", "pr_auc"]]
+            .rename(
+                columns={
+                    "mean_lead_laps": "base_lead_laps",
+                    "false_alarms": "base_false_alarms",
+                    "pr_auc": "base_pr_auc",
+                }
+            )
+        )
+        report_df = report_df.merge(base, on="session_key", how="left")
+        report_df["delta_lead_laps_vs_base"] = (
+            report_df["mean_lead_laps"] - report_df["base_lead_laps"]
+        ).round(2)
+        report_df["delta_false_alarms_vs_base"] = (
+            report_df["false_alarms"] - report_df["base_false_alarms"]
+        )
+        report_df["delta_pr_auc_vs_base"] = (
+            report_df["pr_auc"] - report_df["base_pr_auc"]
+        ).round(4)
+        report_df = report_df.drop(
+            columns=["base_lead_laps", "base_false_alarms", "base_pr_auc"]
+        )
+
+    if output_csv is not None:
+        out_path = Path(output_csv)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        report_df.to_csv(out_path, index=False)
+
+    return report_df
