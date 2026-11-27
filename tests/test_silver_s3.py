@@ -48,16 +48,28 @@ class MemoryS3:
         self.uploads[Key] = Body.decode()
 
 
-def race_objects(session, city):
+def race_objects(session, city, num_laps: int = 1):
     folder = f"{PREFIX}{session}_{city}/"
     driver = {"session_key": session, "driver_number": 44}
+    laps = [
+        {
+            **driver,
+            "lap_number": lap,
+            "date_start": f"2026-03-08T10:{lap - 1:02d}:00Z",
+            "lap_duration": 60,
+            "is_pit_out_lap": False,
+        }
+        for lap in range(1, num_laps + 1)
+    ]
     return {
-        folder + "laps.json": [{
-            **driver, "lap_number": 1, "date_start": "2026-03-08T10:00:00Z",
-            "lap_duration": 60, "is_pit_out_lap": False,
-        }],
+        folder + "laps.json": laps,
         folder + "stints.json": [{
-            **driver, "lap_start": 1, "lap_end": 1, "compound": "MEDIUM", "tyre_age_at_start": 2,
+            **driver,
+            "stint_number": 1,
+            "lap_start": 1,
+            "lap_end": num_laps,
+            "compound": "MEDIUM",
+            "tyre_age_at_start": 2,
         }],
         folder + "pit.json": [],
     }
@@ -84,7 +96,7 @@ def test_publish_downloads_all_staged_races_and_uploads_one_lap_state():
     history = read_lap_state_csv(io.StringIO(s3.uploads[files["lap_state.csv"]]))
     assert list(history["session_key"]) == [1, 2]
     assert "replay_lap_state.csv" not in files
-    assert history["tyre_age_laps"].tolist() == [3, 3]
+    assert history["lap_number_stint"].tolist() == [1, 1]
 
 
 def test_failed_race_never_uploads_an_incomplete_season():
@@ -181,7 +193,7 @@ def test_bad_rows_go_to_rejected_and_valid_rows_are_published():
 
 
 def test_consecutive_lap_fallback_and_validation_of_optional_feed():
-    objects = race_objects(1, "australia")
+    objects = race_objects(1, "australia", num_laps=2)
     folder = PREFIX + "1_australia/"
     initial = objects[folder + "laps.json"][0]
     objects[folder + "laps.json"] = [
@@ -247,9 +259,8 @@ def test_bad_pit_duration_and_stint_end_do_not_discard_other_evidence():
     assert history.loc[history["is_pit_lap"], "lap_number"].tolist() == [2]
     assert history.iloc[-2]["compound"] == "HARD"
     assert pd.isna(history.iloc[-2]["tyre_age_at_start"])
-    assert pd.isna(history.iloc[-2]["tyre_age_laps"])
     assert history.iloc[-1]["compound"] == "SOFT"
-    assert history.iloc[-1]["tyre_age_laps"] == 1
+    assert history.iloc[-1]["lap_number_stint"] == 1
     assert rejected.empty
     corrections = {table["table"]: table.get("field_correction_counts") for table in report["table_checks"]}
     assert corrections["pit.json"] == {"pit_duration": 1}
@@ -281,7 +292,6 @@ def test_contract_parses_false_and_unknown_and_normalizes_bronze_values():
     assert history["is_pit_out_lap"].tolist() == [False, pd.NA]
     assert history["rainfall"].tolist() == [False, pd.NA]
     assert history["compound"].tolist() == ["UNKNOWN", "UNKNOWN"]
-    assert history["tyre_age_laps"].isna().all()
     assert history["pressure"].isna().all()
     assert history["wind_direction"].tolist() == [359.5, 0.0]
     report = json.loads(s3.uploads[files["load_report.json"]])
