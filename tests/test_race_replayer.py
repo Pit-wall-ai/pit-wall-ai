@@ -31,7 +31,7 @@ def _make_sample_silver_df(session_key: int = 9662, total_laps: int = 5) -> pd.D
                     "is_pit_out_lap": False,
                     "stint_number": 1,
                     "compound": "MEDIUM",
-                    "tyre_age_laps": lap,
+                    "lap_number_stint": lap,
                     "tyre_age_at_start": 0,
                     "pit_stops_so_far": 0,
                     "track_status": "GREEN",
@@ -50,11 +50,11 @@ def _make_sample_silver_df(session_key: int = 9662, total_laps: int = 5) -> pd.D
                 }
             )
     df = pd.DataFrame(rows)
+    df["date_start"] = pd.to_datetime(df["date_start"], utc=True).astype("datetime64[ns, UTC]")
     bool_cols = ["is_pit_out_lap", "rainfall", "team_radio", "is_pit_lap"]
     for col in bool_cols:
         df[col] = df[col].astype("boolean")
     return df
-
 
 def test_replayer_chronological_order_and_no_future_leakage():
     """Verify laps are emitted in strict chronological order with no future rows."""
@@ -117,7 +117,7 @@ def test_batch_vs_streaming_feature_parity():
     def sample_shared_feature_fn(df: pd.DataFrame) -> pd.DataFrame:
         """Example causal feature calculation (only uses past/current rows up to N)."""
         out = df.sort_values(["driver_number", "lap_number"]).copy()
-        out["total_tyre_age"] = out["tyre_age_at_start"] + out["tyre_age_laps"]
+        out["total_tyre_age"] = out["tyre_age_at_start"] + out["lap_number_stint"]
         out["started_raining"] = (
             out["rainfall"]
             & (~out.groupby("driver_number")["rainfall"].shift(1, fill_value=False))
