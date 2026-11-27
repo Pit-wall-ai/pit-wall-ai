@@ -2,8 +2,8 @@
 - `pitwall` package (uv): `download_openf1.py` (OpenF1 client) and `bronze.py`
   (`ingest_race`: one race, API → S3 bronze, 12 tables + season calendars)
 - Airflow in Docker (`docker-compose.yml`, `airflow standalone`) and DAG
-  `openf1_race_ingest` (parameters `year` and `session_key`). Silver runs after
-  Bronze ingestion and publishes a season snapshot to S3.
+  `openf1_race_ingest` (parameters `year`, `session_key` and `reuse_bronze`).
+  Silver and Gold publish season snapshots to S3 after Bronze ingestion.
 
 ## Tested
 - Las Vegas 2026 (session_key 11420): 12 files in
@@ -20,3 +20,11 @@
 
 The DAG is manually triggered. The Silver task validates the staged Bronze
 inputs before publishing. See [Silver outputs](../../../docs/README_silver.md).
+
+## OpenF1 HTTP 401
+
+During a live session, OpenF1 may restrict anonymous requests to historical
+data as well. For a new race, trigger the DAG again after the live window.
+To rebuild Silver and Gold for a race already in S3 Bronze, trigger the DAG
+with `{"year": 2026, "session_key": 11420, "reuse_bronze": true}`. The Silver
+task still checks that the requested race exists in the staged Bronze inputs.

@@ -9,6 +9,7 @@ from pandera.errors import SchemaErrors
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from processing import silver  # noqa: E402
+from processing.gold_s3 import publish_season as publish_gold  # noqa: E402
 from processing.schema_lap_state import read_lap_state_csv  # noqa: E402
 from processing.silver_s3 import publish_season  # noqa: E402
 
@@ -22,6 +23,8 @@ class MemoryS3:
         self.uploads = {}
 
     def get_object(self, *, Bucket, Key):
+        if Key in self.uploads:
+            return {"Body": io.BytesIO(self.uploads[Key].encode())}
         return {"Body": io.BytesIO(json.dumps(self.objects[Key]).encode())}
 
     def get_paginator(self, operation):
@@ -34,7 +37,8 @@ class MemoryS3:
                 yield {"Contents": [{"Key": key}]}
 
     def download_file(self, bucket, key, filename):
-        Path(filename).write_text(json.dumps(self.objects[key]))
+        data = self.uploads[key] if key in self.uploads else json.dumps(self.objects[key])
+        Path(filename).write_text(data)
 
     def upload_file(self, filename, bucket, key, *, ExtraArgs):
         content_type = "application/json" if key.endswith(".json") else "text/csv"
@@ -73,6 +77,38 @@ def race_objects(session, city, num_laps: int = 1):
         }],
         folder + "pit.json": [],
     }
+
+
+def test_gold_publishes_against_latest_or_pinned_silver(monkeypatch):
+    s3 = MemoryS3({
+        PREFIX + "sessions.json": [{"session_key": 1, "session_name": "Race"}],
+        **race_objects(1, "australia", num_laps=2),
+    })
+    publish_season(s3, "example", 2026)
+    silver_manifest = "silver/openf1/2026/latest.json"
+    silver_key = json.loads(s3.uploads[silver_manifest])["files"]["lap_state.csv"]
+
+    gold_manifest = "gold/openf1/2026/latest.json"
+    assert publish_gold(s3, "example", 2026) == f"s3://example/{gold_manifest}"
+    published = s3.uploads[gold_manifest]
+    manifest = json.loads(published)
+    assert manifest["silver_lap_state_key"] == silver_key
+    gold_key = manifest["files"]["features_matrix.csv"]
+    features = pd.read_csv(io.StringIO(s3.uploads[gold_key]))
+    assert manifest["row_count"] == len(features) == 2
+    assert features["lap_number"].tolist() == [1, 2]
+
+    del s3.uploads[silver_manifest]
+    publish_gold(s3, "example", 2026, silver_key=silver_key)
+    assert s3.uploads[gold_manifest] == published
+
+    def fail_upload(*args, **kwargs):
+        raise RuntimeError("upload interrupted")
+
+    monkeypatch.setattr(s3, "upload_file", fail_upload)
+    with pytest.raises(RuntimeError, match="upload interrupted"):
+        publish_gold(s3, "example", 2026, silver_key=silver_key)
+    assert s3.uploads[gold_manifest] == published
 
 
 def test_publish_downloads_all_staged_races_and_uploads_one_lap_state():
