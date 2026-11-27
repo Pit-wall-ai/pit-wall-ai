@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "processing"))
-import features  # noqa: E402
+from pitwall.processing import features
 
 
 def small_race(pit_laps=(3,), n_laps=6, session=1):

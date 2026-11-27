@@ -1,11 +1,11 @@
 # Silver OpenF1 (cleaning ETL)
 
 ```
-src/processing/silver.py       # shared lap state and stop audit
-src/processing/silver_s3.py    # S3 staging and publication
+src/pitwall/processing/silver.py       # shared lap state and stop audit
+src/pitwall/processing/silver_s3.py    # S3 staging and publication
 ```
 
-Run: `python src/processing/silver.py 2026` (with `PITWALL_DATA_DIR` = the `data` folder, defaults to `data`).
+Run `uv run --locked python -m pitwall.processing.silver 2026`. `PITWALL_DATA_DIR` defaults to `data`.
 Tests: `pytest tests`.
 Outputs under `data/silver/openf1/<year>/`:
 

@@ -1,7 +1,7 @@
 """Gold: lap_state.csv (Silver) -> features_matrix (one row per driver and per lap).
 
 Usage:
-    python src/processing/features.py 2026
+    python -m pitwall.processing.features 2026
 
 Reads  <PITWALL_DATA_DIR>/silver/openf1/<year>/lap_state.csv
 Writes <PITWALL_DATA_DIR>/gold/openf1/<year>/features_matrix.csv
@@ -16,10 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-if __package__:
-    from .schema_lap_state import read_lap_state_csv
-else:
-    from schema_lap_state import read_lap_state_csv
+from .schema_lap_state import read_lap_state_csv
 
 KEYS = ["session_key", "driver_number", "lap_number"]
 DRIVER = ["session_key", "driver_number"]

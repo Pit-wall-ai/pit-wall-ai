@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.models.backtest import evaluate_race_predictions, iter_walk_forward, run_backtest
+from pitwall.models.backtest import evaluate_race_predictions, iter_walk_forward, run_backtest
 
 
 def _make_synthetic_gold_df() -> pd.DataFrame:

@@ -7,8 +7,8 @@ from hashlib import file_digest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from processing.features import KEYS, build_features
-from processing.schema_lap_state import read_lap_state_csv
+from .features import KEYS, build_features
+from .schema_lap_state import read_lap_state_csv
 
 
 def publish_season(s3, bucket, year, *, silver_key=None):

@@ -9,10 +9,7 @@ from uuid import uuid4
 
 import pandas as pd
 
-if __package__:
-    from .schema_lap_state import ALLOWED_COMPOUNDS, WEATHER_RANGES
-else:
-    from schema_lap_state import ALLOWED_COMPOUNDS, WEATHER_RANGES
+from .schema_lap_state import ALLOWED_COMPOUNDS, WEATHER_RANGES
 
 
 REQUIRED_TABLES = {"laps.json", "stints.json", "pit.json"}

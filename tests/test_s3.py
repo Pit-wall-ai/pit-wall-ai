@@ -1,17 +1,15 @@
 import io
 import json
-import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from pandera.errors import SchemaErrors
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from processing import silver  # noqa: E402
-from processing.gold_s3 import publish_season as publish_gold  # noqa: E402
-from processing.schema_lap_state import read_lap_state_csv  # noqa: E402
-from processing.silver_s3 import publish_season  # noqa: E402
+from pitwall.processing import silver
+from pitwall.processing.gold_s3 import publish_season as publish_gold
+from pitwall.processing.schema_lap_state import read_lap_state_csv
+from pitwall.processing.silver_s3 import publish_season
 
 
 PREFIX = "bronze/openf1/2026/"

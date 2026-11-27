@@ -6,7 +6,7 @@
 
 **Granularity:** One row per Grand Prix (`session_key`), driver (`driver_number`), and completed lap (`lap_number`).
 
-**Produced by:** Shared Feature Engineering Module (`src/processing/features.py`)
+**Produced by:** Shared Feature Engineering Module (`src/pitwall/processing/features.py`)
 
 ### Publish to S3
 
@@ -14,8 +14,8 @@ Airflow publishes Gold after Silver and passes the Silver object key from the sa
 To publish a season from its current Silver manifest, run from the repository root with AWS credentials configured:
 
 ```sh
-AWS_PROFILE=pitwall AWS_DEFAULT_REGION=eu-north-1 PYTHONPATH=src \
-  uv run python -m processing.gold_s3 2026 --bucket pitwall-ai-data
+AWS_PROFILE=pitwall AWS_DEFAULT_REGION=eu-north-1 \
+  uv run --locked python -m pitwall.processing.gold_s3 2026 --bucket pitwall-ai-data
 ```
 
 Consumers can read `gold/openf1/<year>/latest.json` and fetch the object named by
@@ -26,9 +26,9 @@ and the Gold row count. The publisher updates the manifest after uploading the C
 
 The `features_matrix` represents the **Gold layer** consumed identically by:
 
-1. **Batch Training & Walk-Forward Backtesting** (`src/models/`), where target labels (`stop_k1`, `stop_k2`, `stop_k3`) are attached.
+1. **Batch Training & Walk-Forward Backtesting** (`src/pitwall/models/`), where target labels (`stop_k1`, `stop_k2`, `stop_k3`) are attached.
 
-2. **Real-Time / Replay Inference** (`src/replay/`), where target labels are omitted (`NaN` / stripped) and features are computed strictly using causal windows ($\le N$).
+2. **Real-Time / Replay Inference** (`src/pitwall/replay/`), where target labels are omitted (`NaN` / stripped) and features are computed strictly using causal windows ($\le N$).
 
 ## 2. Primary Keys (Composite Identifier)
 

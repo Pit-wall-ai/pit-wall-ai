@@ -1,10 +1,6 @@
-import sys
-from pathlib import Path
-
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src" / "processing"))
-import silver  # noqa: E402
+from pitwall.processing import silver
 
 
 def test_ghost_stint_is_removed():

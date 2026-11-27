@@ -7,8 +7,8 @@ from hashlib import file_digest, sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from processing.silver import main as build_silver
-from processing.silver_validation import REQUIRED_TABLES, SCHEMAS, ValidationAudit
+from .silver import main as build_silver
+from .silver_validation import REQUIRED_TABLES, SCHEMAS, ValidationAudit
 
 
 def stage_bronze(s3, bucket, year, root, required_session=None):
