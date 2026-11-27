@@ -150,8 +150,10 @@ def add_split(df):
 # ---------------------------------------------------------------------------
 # Put everything together
 # ---------------------------------------------------------------------------
-def build_features(lap_state):
+def build_features(lap_state, include_labels: bool = True):
     """Silver -> Gold (all the races of the file)."""
+    int_cols = ["stint_number", "lap_number_stint", "total_tyre_age", "laps_remaining"]
+
     df = lap_state.copy()
     df["date_start"] = pd.to_datetime(df["date_start"], utc=True)
     df = add_split(df)
@@ -160,13 +162,18 @@ def build_features(lap_state):
     df = add_pace_features(df)
     df = add_tyre_age_compound(df)
     df = add_delta_to_ahead(df)
-    df = add_labels(df)
-    # Nullable integers (Int64): 0 or 1 instead of 0.0 or 1.0, and empty values stay empty
-    for column in LABELS + ["stint_number", "lap_number_stint", "total_tyre_age", "laps_remaining"]:
-        df[column] = df[column].astype("Int64")
-    columns = KEYS + ["season", "race_date", "split"] + FEATURES + LABELS
-    return df[columns].sort_values(KEYS).reset_index(drop=True)
 
+    if include_labels:
+        df = add_labels(df)
+        int_cols = LABELS + int_cols
+
+    # Nullable integers (Int64): 0 or 1 instead of 0.0 or 1.0, and empty values stay empty
+    for column in int_cols:
+        df[column] = df[column].astype("Int64")
+
+    output_labels = LABELS if include_labels else []
+    columns = KEYS + ["season", "race_date", "split"] + FEATURES + output_labels
+    return df[columns].sort_values(KEYS).reset_index(drop=True)
 
 def main(year):
     root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))

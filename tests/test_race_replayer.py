@@ -6,7 +6,9 @@ import pandera.errors as pa_errors
 import pytest
 
 from src.processing.schema_lap_state import lap_state_schema
+from src.processing.features import build_features
 from src.replay.race_replayer import RaceReplayer
+
 
 
 def _make_sample_silver_df(session_key: int = 9662, total_laps: int = 5) -> pd.DataFrame:
@@ -114,19 +116,9 @@ def test_batch_vs_streaming_feature_parity():
     """
     silver_df = _make_sample_silver_df(session_key=9662, total_laps=5)
 
-    def sample_shared_feature_fn(df: pd.DataFrame) -> pd.DataFrame:
-        """Example causal feature calculation (only uses past/current rows up to N)."""
-        out = df.sort_values(["driver_number", "lap_number"]).copy()
-        out["total_tyre_age"] = out["tyre_age_at_start"] + out["lap_number_stint"]
-        out["started_raining"] = (
-            out["rainfall"]
-            & (~out.groupby("driver_number")["rainfall"].shift(1, fill_value=False))
-        )
-        return out
-
     # 1. Batch computation over the entire race at once
     batch_gold = (
-        sample_shared_feature_fn(silver_df)
+        build_features(silver_df, include_labels=False)
         .sort_values(["lap_number", "position"])
         .reset_index(drop=True)
     )
@@ -141,7 +133,7 @@ def test_batch_vs_streaming_feature_parity():
 
     streamed_slices = []
     for lap_num, _, history_up_to_n in replayer.stream_laps():
-        gold_up_to_n = sample_shared_feature_fn(history_up_to_n)
+        gold_up_to_n = build_features(history_up_to_n, include_labels=False)
         current_lap_gold = gold_up_to_n[gold_up_to_n["lap_number"] == lap_num]
         streamed_slices.append(current_lap_gold)
 
@@ -151,5 +143,4 @@ def test_batch_vs_streaming_feature_parity():
         .reset_index(drop=True)
     )
 
-    # Exact parity check (replace `sample_shared_feature_fn` with `build_features` once implemented)
     pd.testing.assert_frame_equal(batch_gold, stream_gold)
