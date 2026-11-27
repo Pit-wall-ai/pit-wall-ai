@@ -43,14 +43,13 @@ STATUS_BY_YEAR = {
 
 # Scheduled number of laps of each race (known before the start).
 # Source: highest lap in OpenF1 laps.json, checked against F1 DataWeb (f1-data.com) and official results.
-# To confirm: Canada (68, the usual Montreal distance is 70).
 
 SCHEDULED_LAPS = {
     "11234_australian-grand-prix": 58,
     "11245_chinese-grand-prix": 56,
     "11253_japanese-grand-prix": 53,
     "11280_miami-grand-prix": 57,
-    "11291_canadian-grand-prix": 68,
+    "11291_canadian-grand-prix": 70,
     "11299_monaco-grand-prix": 78,
     "11307_barcelona-grand-prix": 66,
     "11315_austrian-grand-prix": 71,

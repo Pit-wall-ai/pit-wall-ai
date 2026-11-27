@@ -77,7 +77,7 @@ lap_state_schema = DataFrameSchema(
         ),
         "lap_number_stint": Column(
             "Int64",
-            nullable=False,
+            nullable=True,
             checks=Check.ge(1),
             description="Laps completed on the current stint at the end of lap $N$.",
         ),
