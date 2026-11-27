@@ -26,17 +26,20 @@ def test_mock_and_csv_share_the_prediction_contract():
     imported = read_predictions(CSV)
     assert list(imported.columns) == list(mock.columns) == [*COLUMNS, *CONTEXT_COLUMNS]
     assert mock.groupby("lap_number").size().tolist() == [20] * 57
+    stint_laps = mock.set_index(["driver_number", "lap_number"])["lap_number_stint"]
+    assert stint_laps.loc[(19, 21)] == 21
+    assert stint_laps.loc[(7, 11)] == 1
     assert imported["probability"].tolist() == [0.42, pd.NA, 0.55, 1.0]
     assert imported["is_pit_lap"].isna().all()
 
 
 def test_prediction_csv_accepts_gold_context_and_preserves_explicit_values():
-    imported = read_predictions(b"""session_key,driver_number,lap_number,probability,tyre_age_laps,total_laps,total_tyre_age,laps_remaining,stop_k2
-11420,16,30,0.42,,,15,20,0
-11420,44,30,0.18,0,50,12,18,1
+    imported = read_predictions(b"""session_key,driver_number,lap_number,probability,lap_number_stint,total_laps,total_tyre_age,laps_remaining,stop_k2
+11420,16,30,0.42,10,,15,20,0
+11420,44,30,0.18,,50,12,18,1
 11420,44,50,0.20,,,,0,
 """)
-    assert imported["tyre_age_laps"].tolist() == [15, 0, pd.NA]
+    assert imported["lap_number_stint"].tolist() == [10, pd.NA, pd.NA]
     assert imported["total_laps"].tolist() == [50, 50, 50]
     assert imported["probability"].tolist() == [0.42, 0.18, 0.20]
     assert imported["is_pit_lap"].isna().all()
@@ -49,6 +52,7 @@ def test_prediction_csv_accepts_gold_context_and_preserves_explicit_values():
         b"session_key,driver_number,lap_number,probability\n11291,16,30\n",
         b"session_key,driver_number,lap_number,probability\n11291,16,30,1.1\n",
         b"session_key,driver_number,lap_number,probability\n11291,16,30,NaN\n",
+        b"session_key,driver_number,lap_number,probability,lap_number_stint\n11291,16,30,0.42,0\n",
         b"session_key,driver_number,lap_number,probability\n11291,16,30,0.42\n11291,16,30,0.24\n",
     ],
 )

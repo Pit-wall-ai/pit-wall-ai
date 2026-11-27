@@ -1,40 +1,40 @@
-# Contrat d’entrée du tableau de bord
+# Dashboard prediction input contract
 
-Le tableau affiche la probabilité d’un arrêt dans les deux prochains tours
-pour chaque pilote au tour sélectionné. Il s’ouvre sur le tour 21 de la
-course fictive à Lusail. Cliquez sur **Importer un CSV** dans l’en-tête pour
-remplacer les données simulées. **Réglages du rejeu** permet de changer de
-session et de tour.
+At the selected lap, the dashboard shows each driver's probability of making
+a pit stop within the next two laps. It opens on lap 21 of a simulated race
+at Lusail. Use **Importer un CSV** (Import CSV) in the header to replace the
+simulated data, and **Réglages du rejeu** (Replay settings) to select a session
+and lap.
 
-Le fichier est un CSV UTF-8 avec en-tête et virgule comme séparateur.
+Provide a UTF-8 CSV with a header row and commas as separators.
 
-| Colonne | Format |
+| Column | Format |
 | --- | --- |
-| `session_key` | Identifiant entier positif de la session |
-| `driver_number` | Numéro de pilote entier de 1 à 99 |
-| `lap_number` | Numéro entier positif du tour que le pilote vient de terminer |
-| `probability` | Probabilité entre 0 et 1, avec un point décimal. Cellule vide si la prédiction est indisponible. |
+| `session_key` | Positive integer session identifier |
+| `driver_number` | Integer from 1 to 99 |
+| `lap_number` | Positive integer for the lap the driver just completed |
+| `probability` | Probability from 0 to 1, using a decimal point. Leave blank if the prediction is unavailable. |
 
-La clé `(session_key, driver_number, lap_number)` est unique. Les quatre
-colonnes sont obligatoires. Le fichier peut aussi fournir le contexte suivant.
+All four columns are required. Each `(session_key, driver_number, lap_number)`
+combination must be unique. The CSV can also include the following context.
 
-| Colonne facultative | Utilisation |
+| Optional column | Use |
 | --- | --- |
-| `race_name`, `total_laps` | Nom de la course et nombre total de tours, cohérents dans la session |
-| `driver_name`, `position` | Nom et classement du pilote au tour affiché |
-| `compound`, `tyre_age_laps` | Type et âge des pneus |
-| `is_pit_lap` | Arrêt observé au tour de la ligne, avec `True`, `False` ou une cellule vide |
+| `race_name`, `total_laps` | Race name and total number of laps. Use consistent values within each session. |
+| `driver_name`, `position` | Driver name and race position on the selected lap |
+| `compound`, `lap_number_stint` | Tyre compound and laps completed in the current stint. The stint count starts at 1. Leave it blank when unknown. |
+| `is_pit_lap` | Whether the driver made a pit stop on the lap in this row. Use `True`, `False`, or a blank cell if unknown. |
 
-Pour un export de prédictions enrichi avec Gold, `total_tyre_age` peut fournir
-l’âge des pneus si `tyre_age_laps` est vide. Si `total_laps` est vide, le
-tableau le calcule en additionnant `lap_number` et `laps_remaining`.
-Le modèle doit fournir la colonne `probability`.
+For prediction exports enriched with Gold data, use `lap_number_stint` from
+Gold. If `total_laps` is blank, the dashboard can derive it by adding
+`lap_number` and `laps_remaining`. The model supplies `probability`, and
+`is_pit_lap` records observed stops. The dashboard ignores other columns,
+including the training label `stop_k2`.
 
-Les autres colonnes sont ignorées. `stop_k2` ne remplace pas `probability`
-ni `is_pit_lap`. Le score se fonde sur les arrêts observés jusqu’au tour
-sélectionné. Une alerte à partir de 30 % est évaluée après deux tours. Une
-absence d’arrêt compte comme fausse alerte quand les deux tours sont
-observés. Un arrêt anticipé est compté une seule fois dans les bonnes prédictions.
+The score uses pit stops observed up to the selected lap. A probability of
+30% or higher triggers an alert, which is evaluated after two laps. An alert
+counts as false if both laps were observed and neither included a pit stop.
+Each correctly predicted stop counts once, even if multiple alerts predicted it.
 
 ```csv
 session_key,driver_number,lap_number,probability
@@ -43,5 +43,5 @@ session_key,driver_number,lap_number,probability
 11291,16,31,0.55
 ```
 
-Dans cet exemple, le pilote #16 s’affiche à 42 % au tour 30. La
-probabilité du pilote #44 est indisponible pour ce tour.
+On lap 30 in this example, the dashboard shows 42% for driver #16 and marks
+the prediction for driver #44 as unavailable.

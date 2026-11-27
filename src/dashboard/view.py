@@ -57,8 +57,8 @@ def render_drivers(rows: pd.DataFrame) -> str:
         tyre = TYRE_CODES.get(str(row.compound).upper())
         tyres = (f'<span class="pit-tyre pit-tyre-{tyre}">{tyre}</span>' if tyre
                  else '<span class="pit-tyre-unknown">—</span>')
-        if pd.notna(row.tyre_age_laps):
-            tyres += f'<span>{label(row.tyre_age_laps)} tours</span>'
+        if pd.notna(row.lap_number_stint):
+            tyres += f'<span>{label(row.lap_number_stint)} tours</span>'
         name = label(row.driver_name) if pd.notna(row.driver_name) else f"Pilote #{row.driver_number}"
         alert = pd.notna(row.probability) and row.probability >= ALERT_THRESHOLD
         if pd.isna(row.probability):

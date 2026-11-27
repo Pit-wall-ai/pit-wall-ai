@@ -9,7 +9,7 @@ import pandas as pd
 
 KEYS = ["session_key", "driver_number", "lap_number"]
 COLUMNS = [*KEYS, "probability"]
-CONTEXT_COLUMNS = ["driver_name", "position", "compound", "tyre_age_laps", "race_name", "total_laps", "is_pit_lap"]
+CONTEXT_COLUMNS = ["driver_name", "position", "compound", "lap_number_stint", "race_name", "total_laps", "is_pit_lap"]
 ALERT_THRESHOLD = 0.30
 HORIZON = 2
 
@@ -71,9 +71,7 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
             value = record.get(column)
             row[column] = (str(value).strip() or None) if value is not None else None
         row["position"] = optional_int(record, "position", 1, index)
-        row["tyre_age_laps"] = optional_int(record, "tyre_age_laps", 0, index)
-        if row["tyre_age_laps"] is None:
-            row["tyre_age_laps"] = optional_int(record, "total_tyre_age", 0, index)
+        row["lap_number_stint"] = optional_int(record, "lap_number_stint", 1, index)
         row["total_laps"] = optional_int(record, "total_laps", row["lap_number"], index)
         if row["total_laps"] is None:
             laps_remaining = optional_int(record, "laps_remaining", 0, index)
@@ -84,7 +82,7 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
     if not rows:
         raise ValueError("Le fichier ne contient aucune prédiction.")
     return pd.DataFrame(rows, columns=[*COLUMNS, *CONTEXT_COLUMNS]).astype({
-        "probability": "Float64", "position": "Int64", "tyre_age_laps": "Int64",
+        "probability": "Float64", "position": "Int64", "lap_number_stint": "Int64",
         "total_laps": "Int64", "is_pit_lap": "boolean",
     })
 
@@ -153,7 +151,7 @@ def simulated_predictions() -> pd.DataFrame:
     alerts = {(driver, stops[driver][0] - HORIZON) for driver in (7, 23, 42, 57, 88, 64, 71)}
     alerts.update({(12, 4), (19, 6), (33, 8), (28, 10), (95, 12), (36, 14), (48, 15), (15, 17)})
     rows = []
-    for position, (driver, name, compound, age, probability) in enumerate(DEMO_GRID, 1):
+    for position, (driver, name, compound, _, probability) in enumerate(DEMO_GRID, 1):
         other_compound = "MEDIUM" if compound == "HARD" else "HARD"
         driver_stops = stops.get(driver, [])
         for lap in range(1, 58):
@@ -174,7 +172,7 @@ def simulated_predictions() -> pd.DataFrame:
                 "driver_name": name,
                 "position": position,
                 "compound": fitted,
-                "tyre_age_laps": lap - last_stop if last_stop else lap + max(0, age - 21),
+                "lap_number_stint": lap - last_stop,
                 "race_name": "Lusail",
                 "total_laps": 57,
                 "is_pit_lap": lap in driver_stops,
