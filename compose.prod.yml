@@ -1,6 +1,8 @@
 # Pit Wall in production, on the EC2 instance.
 #   Start or update:  docker compose -f compose.prod.yml up -d --build
 #   State:            docker compose -f compose.prod.yml ps
+#   One service only: docker compose -f compose.prod.yml up -d airflow   (never --build for now)
+# Airflow (#29): its web UI is never public; open it through a Session Manager tunnel to port 8080.
 services:
   dashboard:
     build: .
@@ -35,6 +37,34 @@ services:
       timeout: 5s
       retries: 3
 
+  airflow:
+    image: apache/airflow:3.3.2      # same version as on our laptops (docker-compose.yml)
+    command: standalone              # API server, scheduler, DAG processor and triggerer in one container; SQLite database
+    restart: unless-stopped          # restarted after a crash or a reboot; not after a deliberate stop
+    ports:
+      - "127.0.0.1:8080:8080"        # the instance's own loopback only: reachable through the tunnel, never from the internet
+    environment:
+      PYTHONPATH: /opt/airflow/src   # so the tasks can "import pitwall"
+      # Only these two values come from .env (not the whole file: Airflow doesn't need the dashboard's password hash)
+      PITWALL_S3_BUCKET: ${PITWALL_S3_BUCKET:?set it in .env}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:?set it in .env}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"  # hide Airflow's example DAGs
+      AIRFLOW__CORE__PARALLELISM: "4"        # 4 task slots instead of 32: 2 vCPUs, one race at a time
+      # Silver and Gold need these (same versions as docker-compose.yml), installed when the container starts.
+      # No boto3[crt] and no AWS_PROFILE here: boto3 uses the instance role (IMDSv2, hop limit 2).
+      _PIP_ADDITIONAL_REQUIREMENTS: "pandas==3.1.1 pandera[pandas]==0.36.0"
+    volumes:
+      - airflow_home:/opt/airflow    # database, task logs, admin password, airflow.cfg: kept across restarts and recreations
+      - ./dags:/opt/airflow/dags:ro  # the DAG files (read-only)
+      - ./src:/opt/airflow/src:ro    # the pitwall package (read-only)
+    healthcheck:                     # "healthy" only when the scheduler, DAG processor, triggerer and database all are
+      test: ["CMD", "python", "-c", "import json, urllib.request; h = json.load(urllib.request.urlopen('http://localhost:8080/api/v2/monitor/health', timeout=5)); bad = [k for k, v in h.items() if v['status'] != 'healthy']; assert not bad, bad"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s             # the first start also installs pandas and pandera
+
 volumes:
+  airflow_home:                    # Airflow's database, logs and password
   caddy_data:
   caddy_config:
