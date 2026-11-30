@@ -1,4 +1,5 @@
 # Pit Wall: mlflow in a single container, for local development.
+# To launch : docker compose -f docker-compose.mlflow.dev.yml up -d --build
 # UI:     http://localhost:5000
 services:
   postgres:

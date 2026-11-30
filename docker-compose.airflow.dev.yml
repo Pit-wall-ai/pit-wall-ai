@@ -1,5 +1,5 @@
 # Pit Wall: Airflow 3.3.2 in a single container, for local development.
-# Start:  aws login --profile pitwall   then   docker compose up
+# Start:  aws login --profile pitwall   then   docker compose -f docker-compose.airflow.dev.yml up -d --build
 # UI:     http://localhost:8080  (user admin, password printed in the logs at first start)
 services:
   airflow:
