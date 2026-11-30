@@ -17,8 +17,8 @@ if __package__:
     from .backtest import run_backtest
     from .xgboost_model import LABEL, predire_xgboost
 else:
-    from models.backtest import run_backtest
-    from models.xgboost_model import LABEL, predire_xgboost
+    from backtest import run_backtest
+    from xgboost_model import LABEL, predire_xgboost
 
 SEUIL = 0.15   # seuil d'alerte provisoire, identique pour les deux modèles
 
@@ -50,7 +50,7 @@ def main(csv, nb_courses=20, premiere_course_test=5):
         models={"baseline": regle_pneus, "xgboost": xgboost_memoire},
         target_season=2026,
         min_train_races=premiere_course_test - 1,
-        threshold={"baseline": SEUIL, "xgboost": SEUIL},
+        threshold=SEUIL,
         output_csv=None,
     )
 

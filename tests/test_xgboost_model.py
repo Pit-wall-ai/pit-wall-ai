@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from src.models.xgboost_model import COLONNES, FEATURES, VALEURS, A_RETIRER, preparer
+from src.pitwall.models.xgboost_model import COLONNES, FEATURES, VALEURS, A_RETIRER, preparer
 
 
 def _gold_minimal(compounds, statuses):
