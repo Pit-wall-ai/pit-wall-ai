@@ -6,6 +6,11 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss
 
 
+MIN_TRAIN_RACES = 5
+ALERT_METRICS = ["true_stops", "detected_stops", "recall_stops", "mean_lead_laps", "false_alarms"]
+PROBABILITY_METRICS = ["positive_rate", "pr_auc", "pr_auc_lift", "brier", "brier_skill"]
+
+
 @dataclass
 class WalkForwardStep:
     step_idx: int
@@ -15,10 +20,20 @@ class WalkForwardStep:
     test_df: pd.DataFrame
 
 
+@dataclass
+class RaceResult:
+    step: WalkForwardStep
+    model_name: str
+    probabilities: np.ndarray
+    alerts: np.ndarray
+    scored: np.ndarray
+    metrics: dict
+
+
 def iter_walk_forward(
     gold_df: pd.DataFrame,
     target_season: int = 2026,
-    min_train_races: int = 5,
+    min_train_races: int = MIN_TRAIN_RACES,
     holdout_sessions: set[int] | None = {11420}, # Las Vegas => Don't train on holdout
 ) -> Iterator[WalkForwardStep]:
     """Yield chronological (train_df, test_df) splits for a given season."""
@@ -55,30 +70,33 @@ def iter_walk_forward(
         )
 
 
-def evaluate_race_predictions(
-    race_df: pd.DataFrame,
-    probs: np.ndarray,
-    target_col: str = "stop_k2",
-    threshold: float = 0.40,
-    exclude_sc_stops: bool = True,
-) -> dict:
-    """Compute pit-wall metrics (lead time, false alarms, PR-AUC) for one Grand Prix."""
-    df = race_df.copy()
-    df["prob"] = probs
-    df["alert"] = df["prob"] >= threshold
-    df = df[df[target_col].notna()].sort_values(["driver_number", "lap_number"])
-
-    # Optionally exclude opportunistic pit stops triggered under SC/VSC
+def scored_mask(df: pd.DataFrame, target_col: str, exclude_sc_stops: bool = True) -> np.ndarray:
+    """Select labelled laps and optionally exclude SC/VSC."""
+    scored = df[target_col].notna()
     if exclude_sc_stops and "track_status" in df.columns:
-        df = df[~df["track_status"].isin(["SC", "VSC"])]
+        scored = scored & ~df["track_status"].isin(["SC", "VSC"])
+    return scored.to_numpy()
 
-    y_true = df[target_col].astype(int).to_numpy()
-    y_prob = df["prob"].to_numpy()
 
-    pr_auc = average_precision_score(y_true, y_prob) if y_true.sum() > 0 else np.nan
-    brier = brier_score_loss(y_true, y_prob)
+def probability_metrics(y_true, y_prob) -> dict:
+    """Compute probability metrics and their no-skill references on the same rows."""
+    y_true = np.asarray(y_true, dtype=int)
+    y_prob = np.asarray(y_prob, dtype=float)
+    positive_rate = float(y_true.mean()) if len(y_true) else np.nan
+    both_classes = 0 < positive_rate < 1
+    pr_auc = float(average_precision_score(y_true, y_prob)) if both_classes else np.nan
+    brier = float(brier_score_loss(y_true, y_prob)) if len(y_true) else np.nan
+    return {
+        "rows": len(y_true),
+        "positive_rate": positive_rate,
+        "pr_auc": pr_auc,
+        "pr_auc_lift": pr_auc / positive_rate if both_classes else np.nan,
+        "brier": brier,
+        "brier_skill": 1 - brier / (positive_rate * (1 - positive_rate)) if both_classes else np.nan,
+    }
 
-    # Event-level lead time & false alarms per driver
+
+def _alert_metrics(df: pd.DataFrame, target_col: str) -> dict:
     lead_times = []
     false_alarms = 0
     total_true_stops = 0
@@ -110,15 +128,63 @@ def evaluate_race_predictions(
         "recall_stops": round(len(lead_times) / total_true_stops, 3) if total_true_stops else np.nan,
         "mean_lead_laps": round(float(np.mean(lead_times)), 2) if lead_times else 0.0,
         "false_alarms": false_alarms,
-        "pr_auc": round(float(pr_auc), 4) if not np.isnan(pr_auc) else np.nan,
-        "brier_score": round(float(brier), 4),
     }
+
+
+def _score_race(race_df, probs, target_col, threshold, exclude_sc_stops=True):
+    scored = scored_mask(race_df, target_col, exclude_sc_stops)
+    alerts = probs >= threshold
+    laps = race_df.loc[scored].assign(alert=alerts[scored]).sort_values(["driver_number", "lap_number"])
+    metrics = probability_metrics(race_df.loc[scored, target_col], probs[scored])
+    metrics.update(_alert_metrics(laps, target_col))
+    return scored, alerts, metrics
+
+
+def _legacy_metrics(metrics: dict) -> dict:
+    # The original API reports AP as 1.0 on all-positive races.
+    pr_auc = 1.0 if metrics["positive_rate"] == 1.0 else metrics["pr_auc"]
+    return {
+        **{name: metrics[name] for name in ALERT_METRICS},
+        "pr_auc": round(pr_auc, 4),
+        "brier_score": round(metrics["brier"], 4),
+    }
+
+
+def evaluate_race_predictions(
+    race_df: pd.DataFrame,
+    probs: np.ndarray,
+    target_col: str = "stop_k2",
+    threshold: float = 0.40,
+    exclude_sc_stops: bool = True,
+) -> dict:
+    """Compute pit-wall metrics for one Grand Prix using the original result format."""
+    _, _, metrics = _score_race(race_df, np.asarray(probs), target_col, threshold, exclude_sc_stops)
+    return _legacy_metrics(metrics)
+
+
+def iter_backtest_results(
+    gold_df: pd.DataFrame,
+    models: dict[str, Callable[[pd.DataFrame, pd.DataFrame], np.ndarray]],
+    *,
+    target_season: int,
+    min_train_races: int,
+    holdout_sessions: set[int] | None,
+    target_col: str,
+    threshold: float,
+) -> Iterator[RaceResult]:
+    """Fit and score each model on each chronological walk-forward split."""
+    for step in iter_walk_forward(gold_df, target_season, min_train_races, holdout_sessions):
+        for model_name, predict_fn in models.items():
+            probabilities = np.asarray(predict_fn(step.train_df, step.test_df))
+            scored, alerts, metrics = _score_race(step.test_df, probabilities, target_col, threshold)
+            yield RaceResult(step, model_name, probabilities, alerts, scored, metrics)
+
 
 def run_backtest(
     gold_df: pd.DataFrame,
     models: dict[str, Callable[[pd.DataFrame, pd.DataFrame], np.ndarray]],
     target_season: int = 2026,
-    min_train_races: int = 5,
+    min_train_races: int = MIN_TRAIN_RACES,
     holdout_sessions: set[int] | None = None,
     target_col: str = "stop_k2",
     threshold: float = 0.40,
@@ -130,29 +196,23 @@ def run_backtest(
     """
     records = []
 
-    for step in iter_walk_forward(
+    for result in iter_backtest_results(
         gold_df,
+        models,
         target_season=target_season,
         min_train_races=min_train_races,
         holdout_sessions=holdout_sessions,
+        target_col=target_col,
+        threshold=threshold,
     ):
-        for model_name, predict_fn in models.items():
-            probs = predict_fn(step.train_df, step.test_df)
-            metrics = evaluate_race_predictions(
-                race_df=step.test_df,
-                probs=probs,
-                target_col=target_col,
-                threshold=threshold,
-            )
-            records.append(
-                {
-                    "step": step.step_idx,
-                    "session_key": step.session_key,
-                    "race_date": step.race_date,
-                    "model": model_name,
-                    **metrics,
-                }
-            )
+        step = result.step
+        records.append({
+            "step": step.step_idx,
+            "session_key": step.session_key,
+            "race_date": step.race_date,
+            "model": result.model_name,
+            **_legacy_metrics(result.metrics),
+        })
 
     report_df = pd.DataFrame(records)
 
