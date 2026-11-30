@@ -1,8 +1,9 @@
 """XGBoost to predict a pit stop within the next 2 laps (label stop_k2).
 
 Usage with the team backtest:
-    from models.xgboost_model import predict_xgboost
-    run_backtest(gold_df, models={"baseline": tyre_rule, "xgboost": predict_xgboost}, ...)
+    from pitwall.models.xgboost_model import predict_xgboost
+    from pitwall.models.baseline import tyre_baseline
+    run_backtest(gold_df, models={"baseline": tyre_baseline, "xgboost": predict_xgboost}, ...)
 
 predict_xgboost(train_df, test_df) returns ONE calibrated probability per row of test_df.
 """
@@ -10,6 +11,8 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
+
+from .baseline import training_rows
 
 LABEL = "stop_k2"
 
@@ -29,6 +32,7 @@ CATEGORIES = {
     "compound": ["SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET"],
     "track_status": ["GREEN", "YELLOW", "SC", "VSC", "RED"],
 }
+BOOLEAN_FEATURES = ("is_pit_out_lap", "rainfall", "team_radio", "started_raining", "stopped_raining")
 
 
 def column_list():
@@ -47,15 +51,36 @@ def column_list():
 COLUMNS = column_list()
 
 
+def select_training_rows(train_df, label=LABEL):
+    """Same laps as the tyre baseline and the logistic model.
+
+    Known label, not a red-flag lap, and not the lap of the stop itself.
+    Wet and intermediate compounds stay: this model has columns for them.
+    """
+    return training_rows(train_df, label)
+
+
+def _encode_boolean(series):
+    """Encode boolean features from Gold and CSV, treating missing values as false."""
+    if pd.api.types.is_bool_dtype(series):
+        return series.fillna(False).astype(int)
+    # CSV inference can produce an object column containing booleans and NaN.
+    values = series.astype("string").str.strip().str.lower()
+    encoded = values.map({"true": 1, "false": 0, "1": 1, "0": 0, "1.0": 1, "0.0": 0})
+    invalid = values.notna() & values.ne("") & encoded.isna()
+    if invalid.any():
+        raise ValueError(f"Invalid boolean value in {series.name}: {series.loc[invalid].iloc[0]!r}")
+    return encoded.fillna(0).astype(int)
+
+
 def prepare(d):
     """Copy of the Gold data with text columns one-hot encoded (0/1) and booleans as 0/1."""
     d = d.copy()
     for c, values in CATEGORIES.items():
         for v in values:
             d[f"{c}_{v}"] = (d[c] == v).astype(int)
-    for c in COLUMNS:
-        if d[c].dtype == bool:
-            d[c] = d[c].astype(int)
+    for c in BOOLEAN_FEATURES:
+        d[c] = _encode_boolean(d[c])
     return d
 
 
@@ -78,8 +103,10 @@ def logit(p):
 
 def predict_xgboost(train_df, test_df, label=LABEL):
     """Train on train_df, return the calibrated probabilities for each row of test_df."""
-    train = prepare(train_df)
-    train = train[train[label].notna()]           # train only on laps with a known answer
+    train_rows = select_training_rows(train_df, label)
+    if train_rows.empty or train_rows[label].nunique() < 2:
+        raise ValueError("Not enough labelled rows to fit the XGBoost model")
+    train = prepare(train_rows)
     test = prepare(test_df)
 
     # training races, from oldest to most recent

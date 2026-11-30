@@ -3,6 +3,8 @@
 Date : 30 novembre 2026. Label : `stop_k2` (arrêt aux stands dans les 2 prochains tours).
 Données : les 20 courses `train` de 2026 (Las Vegas exclue). 16 courses testées (courses 5 à 20), chacune avec un modèle entraîné sur les courses précédentes uniquement.
 
+Les tableaux ci-dessous décrivent cette exécution-là : filtre « label connu » seulement, seuil 0,15, et une règle `0,15 × tyre_age_compound` nommée baseline. Le script compare maintenant le même filtre que le baseline pneus et la régression logistique (label connu, hors drapeau rouge, hors tour de l'arrêt), le vrai `tyre_baseline`, 5 courses d'entraînement avant le premier test, et le seuil 0,30. Il faut relancer l'évaluation avant de lire ces chiffres comme le résultat courant.
+
 ## 1. Méthode
 
 - **Métrique principale : PR-AUC**, calculée par course puis moyennée (moyenne ± écart-type). Environ 6 % des tours précèdent un arrêt : un modèle au hasard fait environ 0,06. L'accuracy est écartée (« jamais d'arrêt » fait déjà 94 %).
