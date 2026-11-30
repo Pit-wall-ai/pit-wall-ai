@@ -225,3 +225,6 @@ __marimo__/
 
 # raw data
 data/
+
+# model run outputs
+reports/
