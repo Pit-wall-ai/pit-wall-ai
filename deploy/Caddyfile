@@ -6,3 +6,10 @@
 	}
 	reverse_proxy dashboard:8501
 }
+
+{$MLFLOW_SITE_ADDRESS} {
+	basic_auth {
+		{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
+	}
+	reverse_proxy mlflow:5000
+}
