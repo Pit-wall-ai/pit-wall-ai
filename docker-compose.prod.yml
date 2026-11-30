@@ -96,6 +96,7 @@ services:
     command: >
       mlflow server
       --host 0.0.0.0
+      --allowed-hosts "localhost:*,127.0.0.1:*,mlflow:*,${MLFLOW_SITE_ADDRESS}"
       --port 5000
       --backend-store-uri postgresql://pitwall:${POSTGRES_PASSWORD}@postgres:5432/mlflow
       --default-artifact-root s3://${PITWALL_S3_BUCKET}/mlflow-artifacts
