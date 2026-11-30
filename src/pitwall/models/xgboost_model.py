@@ -1,0 +1,107 @@
+"""XGBoost to predict a pit stop within the next 2 laps (label stop_k2).
+
+Usage with the team backtest:
+    from models.xgboost_model import predict_xgboost
+    run_backtest(gold_df, models={"baseline": tyre_rule, "xgboost": predict_xgboost}, ...)
+
+predict_xgboost(train_df, test_df) returns ONE calibrated probability per row of test_df.
+"""
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from xgboost import XGBClassifier
+
+LABEL = "stop_k2"
+
+# Gold columns the model is allowed to read (FEATURES list from features.py)
+FEATURES = [
+    "is_pit_out_lap", "stint_number", "compound", "lap_number_stint", "pit_stops_so_far",
+    "track_status", "rainfall", "track_temperature", "air_temperature", "humidity", "pressure",
+    "wind_speed", "wind_direction", "team_radio", "position", "gap_to_leader", "gap_to_ahead",
+    "started_raining", "stopped_raining", "lap_speed_variation", "lap_delta_to_stint_best",
+    "race_completed_pct", "laps_remaining", "total_tyre_age", "tyre_age_compound", "lap_delta_to_ahead",
+]
+# Removed: possible leakage (pit_stops_so_far) or columns that identify the race (weather)
+EXCLUDED = ["pit_stops_so_far", "pressure", "humidity", "wind_speed", "wind_direction"]
+
+# Possible values of the text columns (fixed in advance: same columns in every fold)
+CATEGORIES = {
+    "compound": ["SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET"],
+    "track_status": ["GREEN", "YELLOW", "SC", "VSC", "RED"],
+}
+
+
+def column_list():
+    """The columns read by the model, in a fixed order (29 columns)."""
+    columns = []
+    for c in FEATURES:
+        if c in EXCLUDED:
+            continue
+        if c in CATEGORIES:
+            columns += [f"{c}_{v}" for v in CATEGORIES[c]]
+        else:
+            columns.append(c)
+    return columns
+
+
+COLUMNS = column_list()
+
+
+def prepare(d):
+    """Copy of the Gold data with text columns one-hot encoded (0/1) and booleans as 0/1."""
+    d = d.copy()
+    for c, values in CATEGORIES.items():
+        for v in values:
+            d[f"{c}_{v}"] = (d[c] == v).astype(int)
+    for c in COLUMNS:
+        if d[c].dtype == bool:
+            d[c] = d[c].astype(int)
+    return d
+
+
+def create_model(y_train):
+    # y_train is only used to count the stops (positives) and the non-stops (negatives)
+    positives = max(int(np.sum(y_train)), 1)
+    negatives = len(y_train) - positives
+    return XGBClassifier(
+        n_estimators=150, max_depth=2, min_child_weight=20, learning_rate=0.05,
+        subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0,
+        scale_pos_weight=negatives / positives,
+        eval_metric="aucpr", tree_method="hist", n_jobs=-1, random_state=42,
+    )
+
+
+def logit(p):
+    p = np.clip(p, 1e-6, 1 - 1e-6)
+    return np.log(p / (1 - p)).reshape(-1, 1)
+
+
+def predict_xgboost(train_df, test_df, label=LABEL):
+    """Train on train_df, return the calibrated probabilities for each row of test_df."""
+    train = prepare(train_df)
+    train = train[train[label].notna()]           # train only on laps with a known answer
+    test = prepare(test_df)
+
+    # training races, from oldest to most recent
+    order = (train[["session_key", "race_date"]].drop_duplicates()
+             .sort_values("race_date")["session_key"].tolist())
+
+    def rows(race_list):
+        return pd.concat([train[train["session_key"] == c] for c in race_list])
+
+    # honest predictions on the last 3 training races -> calibration
+    y_val, p_val = [], []
+    for j in range(max(2, len(order) - 3), len(order)):
+        before, val_race = rows(order[:j]), rows([order[j]])
+        model = create_model(before[label].astype(int).values)
+        model.fit(before[COLUMNS], before[label].astype(int))
+        p_val.append(model.predict_proba(val_race[COLUMNS])[:, 1])
+        y_val.append(val_race[label].astype(int).values)
+    y_val, p_val = np.concatenate(y_val), np.concatenate(p_val)
+    calibration = LogisticRegression(C=1e6).fit(logit(p_val), y_val)   # Platt scaling
+
+    # the real model, then the calibrated probabilities on the test race
+    model = create_model(train[label].astype(int).values)
+    model.fit(train[COLUMNS], train[label].astype(int))
+    p_test = model.predict_proba(test[COLUMNS])[:, 1]
+    return calibration.predict_proba(logit(p_test))[:, 1]
