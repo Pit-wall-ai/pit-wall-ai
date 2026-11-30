@@ -1,10 +1,8 @@
-"""Évalue XGBoost contre la règle des pneus, en walk-forward (version script du notebook simple).
+"""Evaluate XGBoost against the tyre rule, walk-forward (script version of the simple notebook).
 
-Usage (depuis src/models/, ou avec PYTHONPATH=src) :
-    python eval_xgboost.py --csv data/gold/openf1/2026/features_matrix.csv --nb-courses 20
 
-Entraîne une fois par course testée (environ 1 à 2 minutes pour 20 courses).
-Affiche : PR-AUC par course (calcul du notebook : toutes les lignes) et métriques du backtest de l'équipe.
+Trains once per tested race (about 1 to 2 minutes for 20 races).
+Prints: PR-AUC per race (notebook calculation: all rows) and the team backtest metrics.
 """
 import argparse
 import os
@@ -15,79 +13,79 @@ from sklearn.metrics import average_precision_score
 
 if __package__:
     from .backtest import run_backtest
-    from .xgboost_model import LABEL, predire_xgboost
+    from .xgboost_model import LABEL, predict_xgboost
 else:
     from backtest import run_backtest
-    from xgboost_model import LABEL, predire_xgboost
+    from xgboost_model import LABEL, predict_xgboost
 
-SEUIL = 0.15   # seuil d'alerte provisoire, identique pour les deux modèles
-
-
-def regle_pneus(train_df, test_df):
-    """Repère : plus le pneu est usé par rapport à l'âge habituel d'un arrêt, plus l'arrêt est probable."""
-    return np.clip(SEUIL * test_df["tyre_age_compound"].fillna(0).to_numpy(), 0, 1)
+THRESHOLD = 0.15   # provisional alert threshold, same for both models
 
 
-def main(csv, nb_courses=20, premiere_course_test=5):
+def tyre_rule(train_df, test_df):
+    """Reference: the more worn the tyre is compared with the usual stop age, the likelier a stop."""
+    return np.clip(THRESHOLD * test_df["tyre_age_compound"].fillna(0).to_numpy(), 0, 1)
+
+
+def main(csv, nb_courses=20, first_test_race=5):
     gold = pd.read_csv(csv, parse_dates=["race_date"])
-    gold = gold[gold["split"] == "train"]                      # Las Vegas reste de côté
-    courses = (gold[["session_key", "race_date"]].drop_duplicates()
-               .sort_values("race_date")["session_key"].tolist())[:nb_courses]
-    gold = gold[gold["session_key"].isin(courses)]
-    print(len(courses), "courses,", len(gold), "lignes")
+    gold = gold[gold["split"] == "train"]                      # Las Vegas is kept aside
+    races = (gold[["session_key", "race_date"]].drop_duplicates()
+             .sort_values("race_date")["session_key"].tolist())[:nb_courses]
+    gold = gold[gold["session_key"].isin(races)]
+    print(len(races), "races,", len(gold), "rows")
 
-    # on garde les prédictions de chaque course pour pouvoir calculer deux types de PR-AUC
-    memoire = {}
+    # keep each race's predictions so we can compute two kinds of PR-AUC
+    cache = {}
 
-    def xgboost_memoire(train_df, test_df):
-        cle = int(test_df["session_key"].iloc[0])
-        if cle not in memoire:
-            memoire[cle] = predire_xgboost(train_df, test_df)
-        return memoire[cle]
+    def xgboost_cached(train_df, test_df):
+        key = int(test_df["session_key"].iloc[0])
+        if key not in cache:
+            cache[key] = predict_xgboost(train_df, test_df)
+        return cache[key]
 
-    rapport = run_backtest(
+    report = run_backtest(
         gold_df=gold,
-        models={"baseline": regle_pneus, "xgboost": xgboost_memoire},
+        models={"baseline": tyre_rule, "xgboost": xgboost_cached},
         target_season=2026,
-        min_train_races=premiere_course_test - 1,
-        threshold=SEUIL,
+        min_train_races=first_test_race - 1,
+        threshold=THRESHOLD,
         output_csv=None,
     )
 
-    # PR-AUC "notebook" (toutes les lignes avec réponse connue, arrêts sous safety car inclus)
-    lignes = []
-    for i, session in enumerate(courses, start=1):
-        if i < premiere_course_test:
+    # "notebook" PR-AUC (all rows with a known answer, stops under safety car included)
+    records = []
+    for i, session in enumerate(races, start=1):
+        if i < first_test_race:
             continue
-        tours = gold[gold["session_key"] == session]
-        ok = tours[LABEL].notna().to_numpy()
-        y = tours.loc[ok, LABEL].astype(int)
-        lignes.append({
-            "course n°": i,
-            "jamais d'arrêt": average_precision_score(y, np.zeros(len(y))),
-            "règle usure pneus": average_precision_score(y, tours.loc[ok, "tyre_age_compound"].fillna(0)),
-            "XGBoost": average_precision_score(y, memoire[session][ok]),
+        laps = gold[gold["session_key"] == session]
+        known = laps[LABEL].notna().to_numpy()
+        y = laps.loc[known, LABEL].astype(int)
+        records.append({
+            "race no.": i,
+            "never stops": average_precision_score(y, np.zeros(len(y))),
+            "tyre wear rule": average_precision_score(y, laps.loc[known, "tyre_age_compound"].fillna(0)),
+            "XGBoost": average_precision_score(y, cache[session][known]),
         })
-    comparaison = pd.DataFrame(lignes).set_index("course n°")
-    comparaison["écart"] = comparaison["XGBoost"] - comparaison["règle usure pneus"]
+    comparison = pd.DataFrame(records).set_index("race no.")
+    comparison["gap"] = comparison["XGBoost"] - comparison["tyre wear rule"]
 
-    print("\n== PR-AUC par course (calcul notebook) ==")
-    print(comparaison.round(3))
-    print("\nmoyenne :\n", comparaison.mean().round(3))
-    print("écart-type :\n", comparaison.std().round(3))
-    print("XGBoost devant sur", int((comparaison["écart"] > 0).sum()), "courses sur", len(comparaison))
-    if len(comparaison) > 6:
-        print("\nCourses 5 à 10 :", comparaison.loc[5:10, "écart"].mean().round(3),
-              "| courses 11 à 20 :", comparaison.loc[11:20, "écart"].mean().round(3), "(écart XGBoost - règle)")
+    print("\n== PR-AUC per race (notebook calculation) ==")
+    print(comparison.round(3))
+    print("\nmean:\n", comparison.mean().round(3))
+    print("standard deviation:\n", comparison.std().round(3))
+    print("XGBoost ahead in", int((comparison["gap"] > 0).sum()), "races out of", len(comparison))
+    if len(comparison) > 6:
+        print("\nRaces 5 to 10:", comparison.loc[5:10, "gap"].mean().round(3),
+              "| races 11 to 20:", comparison.loc[11:20, "gap"].mean().round(3), "(gap XGBoost - rule)")
 
-    print("\n== Backtest de l'équipe (sans les arrêts sous SC/VSC), seuil", SEUIL, "==")
-    print(rapport.groupby("model")[["recall_stops", "mean_lead_laps", "false_alarms", "pr_auc",
-                                    "brier_score"]].mean().round(3))
-    par_course = rapport.pivot(index="session_key", columns="model", values="pr_auc")
-    ecart = par_course["xgboost"] - par_course["baseline"]
-    print("XGBoost devant sur", int((ecart > 0).sum()), "courses sur", len(ecart),
-          "| écart moyen", round(ecart.mean(), 3), "| erreur type", round(ecart.std() / np.sqrt(len(ecart)), 3))
-    return rapport, comparaison
+    print("\n== Team backtest (without stops under SC/VSC), threshold", THRESHOLD, "==")
+    print(report.groupby("model")[["recall_stops", "mean_lead_laps", "false_alarms", "pr_auc",
+                                   "brier_score"]].mean().round(3))
+    per_race = report.pivot(index="session_key", columns="model", values="pr_auc")
+    gap = per_race["xgboost"] - per_race["baseline"]
+    print("XGBoost ahead in", int((gap > 0).sum()), "races out of", len(gap),
+          "| mean gap", round(gap.mean(), 3), "| standard error", round(gap.std() / np.sqrt(len(gap)), 3))
+    return report, comparison
 
 
 if __name__ == "__main__":
@@ -95,6 +93,6 @@ if __name__ == "__main__":
     parser.add_argument("--csv", default=os.path.join(os.environ.get("PITWALL_DATA_DIR", "data"),
                                                      "gold", "openf1", "2026", "features_matrix.csv"))
     parser.add_argument("--nb-courses", type=int, default=20)
-    parser.add_argument("--first-test", type=int, default=5, help="rang de la première course testée")
+    parser.add_argument("--first-test", type=int, default=5, help="rank of the first tested race")
     args = parser.parse_args()
     main(args.csv, args.nb_courses, args.first_test)
