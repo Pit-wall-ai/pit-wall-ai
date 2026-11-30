@@ -69,18 +69,18 @@ def test_dashboard_displays_mock_then_uses_same_ui_for_import(monkeypatch):
     dashboard = AppTest.from_file(str(app)).run()
     assert not dashboard.exception
     assert [node.proto.popover.label for node in dashboard.get("popover")] == [
-        "Importer un CSV", "Réglages du rejeu",
+        "Import CSV", "Replay settings",
     ]
     assert dashboard.selectbox[1].value == 21
     panels = [element.proto.body for element in dashboard.get("html")]
-    assert any("Lusail · Tour 21 / 57" in panel for panel in panels)
-    assert any("Données fictives" in panel for panel in panels)
+    assert any("Lusail · Lap 21 / 57" in panel for panel in panels)
+    assert any("Simulated data" in panel for panel in panels)
     table = next(panel for panel in panels if "<tbody>" in panel)
     assert table.count("<td class=\"pit-id\">") == 20
     assert table.count('class="pit-active"') == 3
     dashboard.selectbox[1].set_value(31).run()
     assert not dashboard.exception
-    assert any("Lusail · Tour 31 / 57" in element.proto.body for element in dashboard.get("html"))
+    assert any("Lusail · Lap 31 / 57" in element.proto.body for element in dashboard.get("html"))
 
     uploaded = SimpleNamespace(name="predictions.csv", getvalue=lambda: CSV)
     monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: uploaded)
@@ -89,10 +89,10 @@ def test_dashboard_displays_mock_then_uses_same_ui_for_import(monkeypatch):
     dashboard.selectbox[0].set_value(11291).run()
     panels = [element.proto.body for element in dashboard.get("html")]
     assert any("Source · predictions.csv" in panel for panel in panels)
-    assert any("42 %" in panel and "Indisponible" in panel for panel in panels)
-    assert any("Les arrêts observés sont nécessaires" in panel for panel in panels)
+    assert any("42%" in panel and "Unavailable" in panel for panel in panels)
+    assert any("Observed pit stops are required" in panel for panel in panels)
     dashboard.selectbox[1].set_value(31).run()
-    assert any("55 %" in element.proto.body for element in dashboard.get("html"))
+    assert any("55%" in element.proto.body for element in dashboard.get("html"))
 
 
 def test_score_only_counts_completed_alert_windows_and_known_outcomes():

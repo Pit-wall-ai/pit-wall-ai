@@ -1,16 +1,16 @@
 """Walk-forward evaluation of the five-feature logistic model.
 
 Usage:
-    python -m pitwall.models.run_logistic 2026 [--gold PATH] [--out DIR] [--threshold 0.30]
+    python -m pitwall.models.run_logistic 2026 [--gold PATH] [--out DIR] [--threshold 0.30] [--mlflow]
 
-Writes the same run folder layout as the tyre baseline, so the two summaries can be compared
-side by side. Main metrics remain pooled PR-AUC (with lift) and Brier skill score.
+Writes the same four files as the tyre baseline. Coefficients stay in summary.json.
 """
 import argparse
 import json
 import os
 from pathlib import Path
 
+import joblib
 import pandas as pd
 
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
@@ -22,6 +22,7 @@ from .logistic import (
     DRY_COMPOUNDS, FEATURE_COLUMNS, coefficient_table, fit_logistic, predict_logistic,
 )
 from .reporting import run_walk_forward_and_write
+from .store import MODEL_FILENAME, log_if_requested, publish_if_requested
 
 MODEL = "logistic_v1"
 C = 1.0
@@ -55,8 +56,8 @@ def run_logistic(gold, year, *, out_root="reports/logistic_v1", threshold=ALERT_
             "coefficients": coefficient_table(final_model).to_dict(orient="records"),
             "intercept": float(final_model.pipeline.named_steps["clf"].intercept_[0]),
         },
-        artifact_name="coefficients.csv",
-        artifact_frame=coefficient_table(final_model),
+        save_model=lambda path: joblib.dump(final_model, path),
+        model_filename=MODEL_FILENAME,
     )
 
 
@@ -68,6 +69,8 @@ def main(argv=None):
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD)
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
     parser.add_argument("--C", type=float, default=C, help="Inverse regularization strength")
+    parser.add_argument("--bucket", help="Publish this run to s3://BUCKET/models/logistic_v1/")
+    parser.add_argument("--mlflow", action="store_true", help="Log model.joblib and summary.json to MLFLOW_TRACKING_URI")
     args = parser.parse_args(argv)
 
     root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
@@ -81,6 +84,8 @@ def main(argv=None):
     print(f"positive rate {pooled['positive_rate']:.4f} | PR-AUC {pooled['pr_auc']:.4f} "
           f"(lift {pooled['pr_auc_lift']:.2f}) | Brier {pooled['brier']:.4f} (skill {pooled['brier_skill']:.3f})")
     print("Written to", run_dir)
+    publish_if_requested(args.bucket, run_dir)
+    log_if_requested(args.mlflow, run_dir)
 
 
 if __name__ == "__main__":

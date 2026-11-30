@@ -20,7 +20,7 @@ def optional_int(record, column, minimum, index):
         return None
     text = str(value).strip()
     if not text.isascii() or not text.isdecimal() or int(text) < minimum:
-        raise ValueError(f"Prédiction {index} : {column} doit être un entier supérieur ou égal à {minimum}.")
+        raise ValueError(f"Prediction {index} requires {column} to be an integer of at least {minimum}.")
     return int(text)
 
 
@@ -30,7 +30,7 @@ def optional_stop(record, index):
     if not text:
         return None
     if text not in {"true", "false", "1", "0"}:
-        raise ValueError(f"Prédiction {index} : is_pit_lap doit être un booléen.")
+        raise ValueError(f"Prediction {index} requires a boolean value for is_pit_lap.")
     return text in {"true", "1"}
 
 
@@ -40,21 +40,21 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
     seen = set()
     for index, record in enumerate(records, start=1):
         if not set(COLUMNS).issubset(record):
-            raise ValueError(f"Prédiction {index} : colonnes obligatoires manquantes.")
+            raise ValueError(f"Prediction {index} is missing required columns.")
 
         row = {}
         for column in KEYS:
             value = str(record[column]).strip()
             if not value.isascii() or not value.isdecimal():
-                raise ValueError(f"Prédiction {index} : {column} doit être un entier positif.")
+                raise ValueError(f"Prediction {index} requires {column} to be a positive integer.")
             number = int(value)
             if number < 1 or (column == "driver_number" and number > 99):
-                raise ValueError(f"Prédiction {index} : {column} hors des limites du contrat.")
+                raise ValueError(f"Prediction {index} has an out-of-range value for {column}.")
             row[column] = number
 
         key = tuple(row[column] for column in KEYS)
         if key in seen:
-            raise ValueError(f"Prédiction {index} : clé en double {key}.")
+            raise ValueError(f"Prediction {index} has a duplicate key {key}.")
         seen.add(key)
 
         raw_probability = record["probability"]
@@ -63,9 +63,9 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
             try:
                 probability = float(str(raw_probability))
             except ValueError as error:
-                raise ValueError(f"Prédiction {index} : probabilité invalide.") from error
+                raise ValueError(f"Prediction {index} has an invalid probability.") from error
             if not 0 <= probability <= 1:
-                raise ValueError(f"Prédiction {index} : la probabilité doit être comprise entre 0 et 1.")
+                raise ValueError(f"Prediction {index} requires a probability between 0 and 1.")
         row["probability"] = probability
         for column in ("driver_name", "compound", "race_name"):
             value = record.get(column)
@@ -80,7 +80,7 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
         row["is_pit_lap"] = optional_stop(record, index)
         rows.append(row)
     if not rows:
-        raise ValueError("Le fichier ne contient aucune prédiction.")
+        raise ValueError("The file contains no predictions.")
     return pd.DataFrame(rows, columns=[*COLUMNS, *CONTEXT_COLUMNS]).astype({
         "probability": "Float64", "position": "Int64", "lap_number_stint": "Int64",
         "total_laps": "Int64", "is_pit_lap": "boolean",
@@ -93,17 +93,17 @@ def read_predictions(content: bytes) -> pd.DataFrame:
         reader = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""), strict=True)
         columns = next(reader, [])
         if len(columns) != len(set(columns)) or not set(COLUMNS).issubset(columns):
-            raise ValueError("Colonnes CSV requises : " + ", ".join(COLUMNS) + ".")
+            raise ValueError("The CSV header must have unique names and include " + ", ".join(COLUMNS) + ".")
 
         records = []
         for row in reader:
             if not row:
                 continue
             if len(row) != len(columns):
-                raise ValueError(f"Ligne CSV {reader.line_num} : nombre de colonnes invalide.")
+                raise ValueError(f"CSV line {reader.line_num} has the wrong number of columns.")
             records.append(dict(zip(columns, row)))
     except (UnicodeDecodeError, csv.Error) as error:
-        raise ValueError("Le fichier doit être un CSV valide encodé en UTF-8.") from error
+        raise ValueError("The file must be valid UTF-8 CSV.") from error
     return prediction_frame(records)
 
 
@@ -123,6 +123,7 @@ def score_at_lap(predictions: pd.DataFrame, lap: int) -> tuple[int, int, int, in
         if matching:
             detected.update(matching)
             judged += 1
+        # A missing lap leaves an alert unresolved unless a stop is already confirmed.
         elif window.issubset(outcomes):
             false_alerts += 1
             judged += 1

@@ -2,9 +2,8 @@
 
 At the selected lap, the dashboard shows each driver's probability of making
 a pit stop within the next two laps. It opens on lap 21 of a simulated race
-at Lusail. Use **Importer un CSV** (Import CSV) in the header to replace the
-simulated data, and **Réglages du rejeu** (Replay settings) to select a session
-and lap.
+at Lusail. Use **Import CSV** in the header to replace the simulated data,
+and **Replay settings** to select a session and lap.
 
 Provide a UTF-8 CSV with a header row and commas as separators.
 

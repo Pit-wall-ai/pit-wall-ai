@@ -3,7 +3,26 @@
 Date : 30 novembre 2026. Label : `stop_k2` (arrêt aux stands dans les 2 prochains tours).
 Données : les 20 courses `train` de 2026 (Las Vegas exclue). 16 courses testées (courses 5 à 20), chacune avec un modèle entraîné sur les courses précédentes uniquement.
 
-Les tableaux ci-dessous décrivent cette exécution-là : filtre « label connu » seulement, seuil 0,15, et une règle `0,15 × tyre_age_compound` nommée baseline. Le script compare maintenant le même filtre que le baseline pneus et la régression logistique (label connu, hors drapeau rouge, hors tour de l'arrêt), le vrai `tyre_baseline`, 5 courses d'entraînement avant le premier test, et le seuil 0,30. Il faut relancer l'évaluation avant de lire ces chiffres comme le résultat courant.
+Les tableaux ci-dessous décrivent l'exécution d'avant l'alignement : filtre « label connu » seulement, seuil 0,15, et une règle `0,15 × tyre_age_compound` nommée baseline. Il faut relancer `run_xgboost` avant de lire ces chiffres comme le résultat courant.
+
+## Sauvegarder et charger le modèle
+
+`run_xgboost` écrit le même dossier que le baseline et la logistique :
+`predictions.csv`, `metrics_per_race.csv`, `summary.json` et `model.joblib`.
+
+```sh
+uv run --locked python -m pitwall.models.run_xgboost 2026 --gold data/features_matrix.csv
+```
+
+```python
+from pitwall.models.store import load_model, predict
+
+model = load_model("reports/xgboost_v1/<run_id>")
+probabilities = predict(model, gold_rows)
+```
+
+`gold_rows` contient les features Gold des tours à prédire. L'API renvoie
+une probabilité calibrée par ligne, dans l'ordre des lignes fournies.
 
 ## 1. Méthode
 
@@ -12,7 +31,7 @@ Les tableaux ci-dessous décrivent cette exécution-là : filtre « label connu 
 - **Repères** : « jamais d'arrêt » et une règle sur l'usure des pneus (`tyre_age_compound` utilisé comme score).
 - **Modèle** : XGBoost, `max_depth=2`, 150 arbres, `min_child_weight=20`, `scale_pos_weight` (pondération), puis calibration de Platt sur les 3 dernières courses d'entraînement. 29 colonnes (one-hot de `compound` et `track_status`). Retirées : `pit_stops_so_far` (fuite possible), `pressure`, `humidity`, `wind_speed`, `wind_direction` (elles permettent surtout de reconnaître une course).
 - **Deux calculs de PR-AUC**, à ne pas mélanger : celui du notebook (toutes les lignes avec une réponse connue) et celui du backtest de l'équipe (sans les tours sous safety car/VSC).
-- Code : `src/pitwall/models/xgboost_model.py` (modèle), `src/pitwall/models/eval_xgboost.py` (évaluation), `src/pitwall/models/backtest.py` (cadre commun).
+- Code : `src/pitwall/models/run_xgboost.py` écrit le même dossier que le baseline et la logistique (`predictions.csv`, `metrics_per_race.csv`, `summary.json`, `model.joblib`). `eval_xgboost.py` compare ensuite ces dossiers, sans réentraîner.
 
 ## 2. Résultats
 

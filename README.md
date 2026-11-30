@@ -113,6 +113,10 @@ uv run --locked streamlit run app/dashboard.py
 
 Open [the dashboard](http://localhost:8501). It starts with simulated predictions and accepts a CSV that follows the [prediction contract](docs/dashboard_prediction_contract.md).
 
+### Train a model locally
+
+The baseline, logistic model, and XGBoost write the same four files under `reports/`. MLflow is optional. Steps, the Gold CSV path, and the `--mlflow` environment variables are in [docs/README_models.md](docs/README_models.md).
+
 ## 📁 Repository Structure
 
 ```text

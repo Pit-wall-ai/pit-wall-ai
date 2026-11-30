@@ -219,6 +219,7 @@ class Client:
                     raise ApiError("The server rejected the request (HTTP {})".format(error.code))
                 problem = "Server error (HTTP {})".format(error.code)
             except (OSError, ValueError, EOFError, zlib.error) as error:
+                # Preserve the error status used by existing request journals.
                 self._log(table, params, "erreur", None, time.monotonic() - started)
                 problem = "{} ({})".format(error, type(error).__name__)
             errors += 1
