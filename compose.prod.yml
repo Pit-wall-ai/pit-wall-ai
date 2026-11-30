@@ -30,7 +30,7 @@ services:
       dashboard:
         condition: service_healthy  # first start: wait until the dashboard answers
     healthcheck:                    # Caddy's admin API, reachable from inside the container only
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:2019/config/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]  # 127.0.0.1, not localhost: here localhost can mean IPv6 (::1), where the API doesn't listen
       interval: 30s
       timeout: 5s
       retries: 3
