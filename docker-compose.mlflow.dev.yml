@@ -1,41 +1,24 @@
 # Pit Wall: mlflow in a single container, for local development.
-# To launch : docker compose -f docker-compose.mlflow.dev.yml up -d --build
+# To launch locally : aws login --profile pitwall then docker compose -f docker-compose.mlflow.dev.yml up -d --build
 # UI:     http://localhost:5000
 services:
-  postgres:
-    image: postgres:16-alpine
-    environment:
-      POSTGRES_USER: pitwall
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: airflow
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pitwall"]
-      interval: 5s
-      retries: 5
-
   mlflow:
+    env_file: .env
     build:
       context: .
       dockerfile: docker/Dockerfile.mlflow
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
-      MLFLOW_BACKEND_STORE_URI: postgresql://pitwall:${POSTGRES_PASSWORD}@postgres:5432/mlflow
-      MLFLOW_DEFAULT_ARTIFACT_ROOT: /mlflow/artifacts
-    volumes:
-      - ./mlflow_artifacts:/mlflow/artifacts
+      MLFLOW_BACKEND_STORE_URI: postgresql://neondb_owner:${NEON_DB_PASSWORD}@ep-square-glade-b9curu7p-pooler.c-7.eu-central-1.aws.neon.tech/pitwall-mlflow?sslmode=require&channel_binding=require
+      MLFLOW_DEFAULT_ARTIFACT_ROOT: s3://${PITWALL_S3_BUCKET:?set it in .env}/mlflow-artifacts
+      AWS_PROFILE: pitwall # the profile used by "aws login --profile pitwall"
     ports:
       - "127.0.0.1:5000:5000"
     command: >
       mlflow server
       --host 0.0.0.0
       --port 5000
-      --backend-store-uri postgresql://pitwall:${POSTGRES_PASSWORD}@postgres:5432/mlflow
-      --default-artifact-root /mlflow/artifacts
-
-volumes:
-  postgres_data:
+      --backend-store-uri postgresql://neondb_owner:${NEON_DB_PASSWORD}@ep-square-glade-b9curu7p-pooler.c-7.eu-central-1.aws.neon.tech/pitwall-mlflow?sslmode=require&channel_binding=require
+      --default-artifact-root s3://${PITWALL_S3_BUCKET}/mlflow-artifacts
+      --serve-artifacts
+    volumes:
+      - ~/.aws:/root/.aws

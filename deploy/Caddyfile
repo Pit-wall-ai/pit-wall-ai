@@ -7,7 +7,9 @@
 	reverse_proxy dashboard:8501
 }
 
-{$MLFLOW_SITE_ADDRESS} {
+# Mlflow's web UI
+# The address comes from SITE_ADDRESS (mlflow.pitwall-ai.duckdns.org): no new line in .env
+mlflow.{$SITE_ADDRESS} {
 	basic_auth {
 		{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
 	}

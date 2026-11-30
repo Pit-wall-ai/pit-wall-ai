@@ -8,4 +8,5 @@ jupyter
 openpyxl
 requests>=2.31.0,<3
 boto3
+boto3[crt]
 gunicorn
