@@ -1,8 +1,14 @@
 """Evaluate XGBoost against the tyre rule, walk-forward (script version of the simple notebook).
 
+Usage (from src/models/, or with PYTHONPATH=src):
+    python eval_xgboost.py --csv data/gold/openf1/2026/features_matrix.csv --nb-courses 20
 
 Trains once per tested race (about 1 to 2 minutes for 20 races).
 Prints: PR-AUC per race (notebook calculation: all rows) and the team backtest metrics.
+
+With --mlflow, the parameters and the metrics are also logged as one MLflow run.
+The tracking server is read from --tracking-uri or from the MLFLOW_TRACKING_URI
+environment variable; with neither, MLflow stores the run in a local folder.
 """
 import argparse
 import os
@@ -13,10 +19,10 @@ from sklearn.metrics import average_precision_score
 
 if __package__:
     from .backtest import run_backtest
-    from .xgboost_model import LABEL, predict_xgboost
+    from .xgboost_model import COLUMNS, LABEL, create_model, predict_xgboost
 else:
     from backtest import run_backtest
-    from xgboost_model import LABEL, predict_xgboost
+    from xgboost_model import COLUMNS, LABEL, create_model, predict_xgboost
 
 THRESHOLD = 0.15   # provisional alert threshold, same for both models
 
@@ -26,7 +32,41 @@ def tyre_rule(train_df, test_df):
     return np.clip(THRESHOLD * test_df["tyre_age_compound"].fillna(0).to_numpy(), 0, 1)
 
 
-def main(csv, nb_courses=20, first_test_race=5):
+def log_to_mlflow(report, comparison, nb_courses, first_test_race, tracking_uri=None):
+    """Log one evaluation as one MLflow run: parameters, metrics, and the two result tables."""
+    import mlflow   # imported here so the script works without MLflow when --mlflow is not used
+
+    if tracking_uri:
+        mlflow.set_tracking_uri(tracking_uri)
+    mlflow.set_experiment("pit-wall-stop-k2")
+
+    model_params = create_model(np.array([0, 1])).get_params()
+    wanted = ["n_estimators", "max_depth", "min_child_weight", "learning_rate",
+              "subsample", "colsample_bytree", "reg_lambda", "random_state"]
+    with mlflow.start_run(run_name="xgboost-v1-eval"):
+        mlflow.log_params({k: model_params[k] for k in wanted})
+        mlflow.log_params({"label": LABEL, "n_features": len(COLUMNS), "alert_threshold": THRESHOLD,
+                           "nb_courses": nb_courses, "first_test_race": first_test_race,
+                           "calibration": "Platt on the last 3 training races"})
+
+        # team backtest: mean over the tested races, one value per model
+        means = report.groupby("model")[["recall_stops", "mean_lead_laps", "false_alarms",
+                                         "pr_auc", "brier_score"]].mean()
+        for model_name, row in means.iterrows():
+            for metric, value in row.items():
+                mlflow.log_metric(f"{model_name}_{metric}", float(value))
+
+        # notebook calculation (all rows): mean PR-AUC and gap
+        mlflow.log_metric("notebook_pr_auc_xgboost", float(comparison["XGBoost"].mean()))
+        mlflow.log_metric("notebook_pr_auc_tyre_rule", float(comparison["tyre wear rule"].mean()))
+        mlflow.log_metric("notebook_gap_mean", float(comparison["gap"].mean()))
+
+        mlflow.log_text(report.to_csv(index=False), "backtest_report.csv")
+        mlflow.log_text(comparison.to_csv(), "pr_auc_per_race.csv")
+    print("\nMLflow run logged (experiment 'pit-wall-stop-k2').")
+
+
+def main(csv, nb_courses=20, first_test_race=5, use_mlflow=False, tracking_uri=None):
     gold = pd.read_csv(csv, parse_dates=["race_date"])
     gold = gold[gold["split"] == "train"]                      # Las Vegas is kept aside
     races = (gold[["session_key", "race_date"]].drop_duplicates()
@@ -85,6 +125,8 @@ def main(csv, nb_courses=20, first_test_race=5):
     gap = per_race["xgboost"] - per_race["baseline"]
     print("XGBoost ahead in", int((gap > 0).sum()), "races out of", len(gap),
           "| mean gap", round(gap.mean(), 3), "| standard error", round(gap.std() / np.sqrt(len(gap)), 3))
+    if use_mlflow:
+        log_to_mlflow(report, comparison, nb_courses, first_test_race, tracking_uri)
     return report, comparison
 
 
@@ -94,5 +136,8 @@ if __name__ == "__main__":
                                                      "gold", "openf1", "2026", "features_matrix.csv"))
     parser.add_argument("--nb-courses", type=int, default=20)
     parser.add_argument("--first-test", type=int, default=5, help="rank of the first tested race")
+    parser.add_argument("--mlflow", action="store_true", help="also log the run to MLflow")
+    parser.add_argument("--tracking-uri", default=None,
+                        help="MLflow server address (default: MLFLOW_TRACKING_URI, else a local folder)")
     args = parser.parse_args()
-    main(args.csv, args.nb_courses, args.first_test)
+    main(args.csv, args.nb_courses, args.first_test, args.mlflow, args.tracking_uri)
