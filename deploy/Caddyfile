@@ -1,4 +1,4 @@
-# Public entry point: HTTPS with an automatic certificate, a password, then the dashboard.
+# Public entry points: HTTPS with automatic certificates, a password, then the dashboard, MLflow or Airflow.
 # {$...} values come from the instance's .env.
 {$SITE_ADDRESS} {
 	basic_auth {
@@ -12,4 +12,14 @@
 		{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
 	}
 	reverse_proxy mlflow:5000
+}
+
+# Airflow's web UI: this password first, then Airflow's own login page (user admin).
+# The address comes from SITE_ADDRESS (airflow.pitwall-ai.duckdns.org): no new line in .env, and DuckDNS
+# already answers every name under pitwall-ai.duckdns.org with the instance's IP.
+airflow.{$SITE_ADDRESS} {
+	basic_auth {
+		{$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
+	}
+	reverse_proxy airflow:8080
 }
