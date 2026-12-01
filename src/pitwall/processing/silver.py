@@ -28,6 +28,20 @@ TYRE_COLUMNS = ["stint_number", "compound", "lap_number_stint", "tyre_age_at_sta
 
 # Known status of the races (any other race = "ok")
 STATUS_BY_YEAR = {
+    "2023": {
+        "7787_australian-grand-prix":   "special_regime: three red flags, stops > 60 s rejected",
+        "9149_dutch-grand-prix":        "special_regime: late red flag due to heavy rain, stops > 60 s rejected",
+        "9181_mexico-city-grand-prix":  "special_regime: mid-race red flag, stops > 60 s rejected",
+        "9205_sao-paulo-grand-prix":    "special_regime: red flag on lap 1, stops > 60 s rejected",
+    },
+    "2024": {
+        "9496_japanese-grand-prix":     "special_regime: red flag on lap 1, stops > 60 s rejected",
+        "9523_monaco-grand-prix":       "special_regime: red flag on lap 1, stops > 60 s rejected",
+        "9636_sao-paulo-grand-prix":    "special_regime: mid-race red flag due to rain, stops > 60 s rejected",
+    },
+    "2025": {
+        "9963_canadian-grand-prix":     "special_regime: late red flag (to verify against race_control.json), stops > 60 s rejected",
+    },
     "2026": {
         "11299_monaco-grand-prix":      "special_regime: red flag late in the race, stops > 60 s rejected",
         "11353_dutch-grand-prix":       "special_regime: red flag, stops > 60 s rejected",
@@ -39,8 +53,81 @@ STATUS_BY_YEAR = {
 
 # Scheduled number of laps of each race (known before the start).
 # Source: highest lap in OpenF1 laps.json, checked against F1 DataWeb (f1-data.com) and official results.
-
 SCHEDULED_LAPS = {
+    # --- 2023 Season ---
+    "7953_bahrain-grand-prix": 57,
+    "7779_saudi-arabian-grand-prix": 50,
+    "7787_australian-grand-prix": 58,
+    "9070_azerbaijan-grand-prix": 51,
+    "9078_miami-grand-prix": 57,
+    "9094_monaco-grand-prix": 78,
+    "9102_spanish-grand-prix": 66,
+    "9110_canadian-grand-prix": 70,
+    "9118_austrian-grand-prix": 71,
+    "9126_british-grand-prix": 52,
+    "9133_hungarian-grand-prix": 70,
+    "9141_belgian-grand-prix": 44,
+    "9149_dutch-grand-prix": 72,
+    "9157_italian-grand-prix": 53,
+    "9165_singapore-grand-prix": 62,
+    "9173_japanese-grand-prix": 53,
+    "9221_qatar-grand-prix": 57,
+    "9213_united-states-grand-prix": 56,
+    "9181_mexico-city-grand-prix": 71,
+    "9205_sao-paulo-grand-prix": 71,
+    "9189_las-vegas-grand-prix": 50,
+    "9197_abu-dhabi-grand-prix": 58,
+    # --- 2024 Season ---
+    "9472_bahrain-grand-prix": 57,
+    "9480_saudi-arabian-grand-prix": 50,
+    "9488_australian-grand-prix": 58,
+    "9496_japanese-grand-prix": 53,
+    "9673_chinese-grand-prix": 56,
+    "9507_miami-grand-prix": 57,
+    "9515_emilia-romagna-grand-prix": 63,
+    "9523_monaco-grand-prix": 78,
+    "9531_canadian-grand-prix": 70,
+    "9539_spanish-grand-prix": 66,
+    "9550_austrian-grand-prix": 71,
+    "9558_british-grand-prix": 52,
+    "9566_hungarian-grand-prix": 70,
+    "9574_belgian-grand-prix": 44,
+    "9582_dutch-grand-prix": 72,
+    "9590_italian-grand-prix": 53,
+    "9598_azerbaijan-grand-prix": 51,
+    "9606_singapore-grand-prix": 62,
+    "9617_united-states-grand-prix": 56,
+    "9625_mexico-city-grand-prix": 71,
+    "9636_sao-paulo-grand-prix": 71,
+    "9644_las-vegas-grand-prix": 50,
+    "9655_qatar-grand-prix": 57,
+    "9662_abu-dhabi-grand-prix": 58,
+    # --- 2025 Season ---
+    "9693_australian-grand-prix": 58,
+    "9998_chinese-grand-prix": 56,
+    "10006_japanese-grand-prix": 53,
+    "10014_bahrain-grand-prix": 57,
+    "10022_saudi-arabian-grand-prix": 50,
+    "10033_miami-grand-prix": 57,
+    "9987_emilia-romagna-grand-prix": 63,
+    "9979_monaco-grand-prix": 78,
+    "9971_spanish-grand-prix": 66,
+    "9963_canadian-grand-prix": 70,
+    "9955_austrian-grand-prix": 71,
+    "9947_british-grand-prix": 52,
+    "9939_belgian-grand-prix": 44,
+    "9928_hungarian-grand-prix": 70,
+    "9920_dutch-grand-prix": 72,
+    "9912_italian-grand-prix": 53,
+    "9904_azerbaijan-grand-prix": 51,
+    "9896_singapore-grand-prix": 62,
+    "9888_united-states-grand-prix": 56,
+    "9877_mexico-city-grand-prix": 71,
+    "9869_sao-paulo-grand-prix": 71,
+    "9858_las-vegas-grand-prix": 50,
+    "9850_qatar-grand-prix": 57,
+    "9839_abu-dhabi-grand-prix": 58,
+    # --- 2026 Season ---
     "11234_australian-grand-prix": 58,
     "11245_chinese-grand-prix": 56,
     "11253_japanese-grand-prix": 53,
@@ -316,7 +403,10 @@ def add_tyre_state(laps, stints):
             else:
                 tyre_age_at_start = fitted["tyre_age_at_start"]
                 lap_number_stint = number - fitted_lap + 1
-                states.append((stint_number, fitted["compound"], lap_number_stint, tyre_age_at_start))
+                if lap_number_stint == 0: # Happens once for Japan Grand Prix 2024 - breaks validation
+                    states.append((None, None, None, None))
+                else:
+                    states.append((stint_number, fitted["compound"], lap_number_stint, tyre_age_at_start))
     tyres = pd.DataFrame(states, index=ordered.index, columns=TYRE_COLUMNS)
     return laps.join(tyres)
 

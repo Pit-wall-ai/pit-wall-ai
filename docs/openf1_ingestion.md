@@ -12,8 +12,8 @@
 ## How to try it
 1. `install boto3[crt]` (uv add "boto3[crt]") or `brew install awscli`
 2. `aws login --profile pitwall`
-3. `docker compose up`, then http://localhost:8080 (user `admin`; password:
-   `docker compose logs airflow | grep "Password for user"`)
+3. `docker compose -f docker-compose.airflow.dev.yml up`, then <http://localhost:8080> (user `admin`; password:
+   `docker compose -f docker-compose.airflow.dev.yml logs airflow | grep "Password for user"`)
 4. Trigger `openf1_race_ingest` with a season and session key (e.g. 2026 and
    11412 for São Paulo). After successful publication, read
    `silver/openf1/2026/latest.json` for the Silver CSV keys.
