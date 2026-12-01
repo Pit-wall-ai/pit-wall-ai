@@ -7,6 +7,7 @@ import joblib
 
 from .baseline import TyreHazard, predict_tyre_hazard
 from .logistic import LogisticPitModel, predict_logistic
+from .random_forest import RandomForestPitModel, predict_random_forest
 from .xgboost_model import FittedXGBoost
 
 MODEL_FILENAME = "model.joblib"
@@ -41,6 +42,8 @@ def predict(model, frame):
         return predict_logistic(model, frame)
     if isinstance(model, FittedXGBoost):
         return model.predict(frame)
+    if isinstance(model, RandomForestPitModel):
+        return predict_random_forest(model, frame)
     raise TypeError(f"Cannot score with {type(model).__name__}")
 
 
