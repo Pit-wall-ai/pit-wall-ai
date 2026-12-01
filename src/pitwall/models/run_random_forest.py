@@ -5,7 +5,7 @@ evaluating strictly in walk-forward order on YEAR.
 
 Usage:
     python -m pitwall.models.run_random_forest 2026 [--seasons 2023 2024 2025 2026]
-        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--gold PATH] [--out DIR] [--threshold 0.15] [--min-train-races N]
         [--features base|extended] [--all-compounds] [--seed 0]
         [--n-estimators 300] [--min-samples-leaf 30] [--bucket BUCKET] [--mlflow]
 

@@ -31,7 +31,7 @@ Gold. If `total_laps` is blank, the dashboard can derive it by adding
 including the training label `stop_k2`.
 
 The score uses pit stops observed up to the selected lap. A probability of
-30% or higher triggers an alert, which is evaluated after two laps. An alert
+15% or higher triggers an alert, which is evaluated after two laps. An alert
 counts as false if both laps were observed and neither included a pit stop.
 Each correctly predicted stop counts once, even if multiple alerts predicted it.
 

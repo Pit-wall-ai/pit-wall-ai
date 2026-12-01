@@ -113,6 +113,35 @@ uv run --locked streamlit run app/dashboard.py
 
 Open [the dashboard](http://localhost:8501). It starts with simulated predictions and accepts a CSV that follows the [prediction contract](docs/dashboard_prediction_contract.md).
 
+### Replay with a registered model
+
+Run the API locally with your [MLflow and AWS client settings](docs/README_models.md#record-the-same-run-in-mlflow).
+Set `PITWALL_MODEL_URI` to an existing registry version such as `models:/random_forest_v1/1`, or to `models:/random_forest_v1@champion` once an alias is assigned.
+
+```bash
+PITWALL_MODEL_URI=models:/random_forest_v1/1 uv run --locked uvicorn pitwall.api:app --port 8000
+```
+
+In another terminal, launch the Dashboard and select **Use model predictions** in **Replay settings**.
+
+```bash
+PITWALL_PREDICTION_URL=http://127.0.0.1:8000 \
+PITWALL_GOLD_CSV=data/features_matrix.csv \
+uv run --locked streamlit run app/dashboard.py
+```
+
+Optionally set `PITWALL_SILVER_CSV` to the matching local Silver CSV for observed pit stops. With
+`PITWALL_S3_BUCKET` and no local Gold override, the Dashboard reads Gold and its matching Silver
+snapshot from S3. Set `PITWALL_REPLAY_SEASON` to select the season (default `2026`). The score
+becomes available once the earlier laps needed to evaluate completed alert windows have been viewed.
+
+- `POST /predict` accepts a session, lap and one or more drivers with Gold features. Invalid input returns `422`. Red-flag rows return a null probability.
+- `GET /health` returns `200` with the loaded model name and version, or `503` when the model is unavailable.
+- `/docs` includes a runnable request example and `/openapi.json` exposes the request and response schemas. Responses report the resolved registry version, including when the service starts from an alias.
+
+On EC2, set `PITWALL_MODEL_URI` in the deployment `.env` and start the private API with
+`docker compose -f docker-compose.prod.yml --profile prediction up -d --build`. The Dashboard and API use the EC2 role to read S3. Restart `prediction-api` after moving an alias so it loads the newly selected version.
+
 ### Train a model locally
 
 The baseline, logistic model, and XGBoost write the same four files under `reports/`. MLflow is optional. Steps, the Gold CSV path, and the `--mlflow` environment variables are in [docs/README_models.md](docs/README_models.md).

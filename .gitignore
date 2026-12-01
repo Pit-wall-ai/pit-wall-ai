@@ -228,3 +228,5 @@ data/
 
 # model run outputs
 reports/
+
+mlflow.db

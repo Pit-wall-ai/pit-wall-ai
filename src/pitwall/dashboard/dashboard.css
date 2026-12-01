@@ -31,7 +31,17 @@
   background: #ffce66; border-color: #ffce66; color: #21150a;
 }
 [data-testid="stPopoverBody"] { background: var(--pit-panel); color: var(--pit-text); }
-[data-testid="stPopoverBody"] [data-baseweb="select"] > div,
+[data-testid="stPopoverBody"] [data-testid="stSelectbox"] div:has(> input[role="combobox"]) {
+  background: #232931;
+  border-color: #6584aa;
+}
+[data-testid="stPopoverBody"] [data-testid="stSelectbox"] div:has(> input[role="combobox"]):focus-within {
+  outline: 2px solid #b6d6ff;
+  outline-offset: 2px;
+}
+[data-testid="stPopoverBody"] [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] p,
+[data-testid="stPopoverBody"] [data-testid="stSelectbox"] input[role="combobox"] { color: var(--pit-text); }
+[data-testid="stPopoverBody"] [data-testid="stSelectbox"] button[aria-label="Open"] { color: #b6d6ff; }
 [data-testid="stFileUploaderDropzone"] { background: #232931; color: var(--pit-text); }
 
 .pit-header, .pit-panel {

@@ -8,11 +8,13 @@
 #                  instance's loopback, so a Session Manager tunnel still works as a fallback.
 services:
   dashboard:
-    build:
+    build: &pitwall_app_build
       context: .
       dockerfile: docker/Dockerfile.dashboard
     restart: unless-stopped         # restarted after a crash and after a reboot; not after a deliberate stop
     env_file: .env                  # values live only on the instance (see .env.example)
+    environment:
+      PITWALL_PREDICTION_URL: ${PITWALL_MODEL_URI:+http://prediction-api:8000}
     expose:
       - "8501"                      # reachable by caddy inside Compose's network only, never published
     healthcheck:                    # "healthy" once Streamlit answers on its health URL
@@ -88,6 +90,33 @@ services:
       --port 5000
       --backend-store-uri postgresql://neondb_owner:${NEON_DB_PASSWORD}@ep-square-glade-b9curu7p-pooler.c-7.eu-central-1.aws.neon.tech/pitwall-mlflow?sslmode=require&channel_binding=require
       --default-artifact-root s3://${PITWALL_S3_BUCKET}/mlflow-artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  prediction-api:
+    profiles: ["prediction"]
+    build: *pitwall_app_build
+    restart: unless-stopped
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:?set it in .env}
+      PITWALL_MODEL_URI: ${PITWALL_MODEL_URI:-}
+    expose:
+      - "8000"
+    command: ["uvicorn", "pitwall.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
 volumes:
   airflow_home:                    # Airflow's database, logs and password

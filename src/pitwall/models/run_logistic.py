@@ -5,7 +5,7 @@ evaluating strictly in walk-forward order on YEAR.
 
 Usage:
     python -m pitwall.models.run_logistic 2026 [--seasons 2023 2024 2025 2026]
-        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--gold PATH] [--out DIR] [--threshold 0.15] [--min-train-races N]
         [--C 1.0] [--bucket BUCKET] [--mlflow]
 
 Writes the same four files as the tyre baseline. Coefficients stay in summary.json.
