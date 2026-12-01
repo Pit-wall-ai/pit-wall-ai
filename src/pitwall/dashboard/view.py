@@ -5,10 +5,9 @@ from html import escape
 import pandas as pd
 
 from .predictions import ALERT_THRESHOLD
-
+from .drivers_data import DRIVER_NAMES, DRIVER_HEADSHOTS, DRIVER_TEAMS, DRIVER_TEAMS_COLOURS
 
 TYRE_CODES = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
-
 
 def label(value) -> str:
     return "—" if pd.isna(value) else escape(str(value))
