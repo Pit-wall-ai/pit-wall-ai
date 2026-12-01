@@ -63,8 +63,8 @@ def json_ready(value):
 
 
 def write_run(out_root, *, model_name, gold, predictions, metrics, params, frozen_model, source=None,
-              artifact_name=None, artifact_frame=None):
-    """Create a new run folder with predictions, per-race metrics, summary and an optional artifact."""
+              save_model=None, model_filename=None):
+    """Create a new run folder: predictions, metrics, summary, and model.joblib."""
     scored = predictions[predictions["scored"]]
     created = datetime.now(timezone.utc)
     run_id = f"{created:%Y%m%dT%H%M%SZ}"
@@ -73,10 +73,20 @@ def write_run(out_root, *, model_name, gold, predictions, metrics, params, froze
         with Path(source).open("rb") as handle:
             data.update(path=str(source), sha256=file_digest(handle, "sha256").hexdigest())
 
+    if save_model is None or not model_filename:
+        raise ValueError("A run must save model.joblib")
+    run_dir = Path(out_root) / run_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+    predictions.to_csv(run_dir / "predictions.csv", index=False)
+    metrics.to_csv(run_dir / "metrics_per_race.csv", index=False)
+    save_model(run_dir / model_filename)
+
+    # The summary is written last because loaders use it to locate the saved model.
     summary = {
         "run_id": run_id,
         "model": model_name,
         "created_at": created.isoformat(),
+        "artifact": model_filename,
         "data": data,
         "params": params,
         "test_races": len(metrics),
@@ -85,20 +95,13 @@ def write_run(out_root, *, model_name, gold, predictions, metrics, params, froze
         "per_race_std": metrics[PROBABILITY_METRICS + ALERT_METRICS].std().to_dict(),
         "frozen_model": frozen_model,
     }
-
-    run_dir = Path(out_root) / run_id
-    run_dir.mkdir(parents=True, exist_ok=False)
-    predictions.to_csv(run_dir / "predictions.csv", index=False)
-    metrics.to_csv(run_dir / "metrics_per_race.csv", index=False)
-    if artifact_name is not None and artifact_frame is not None:
-        artifact_frame.to_csv(run_dir / artifact_name, index=False)
     (run_dir / "summary.json").write_text(json.dumps(json_ready(summary), indent=2) + "\n", encoding="utf-8")
     return run_dir
 
 
 def run_walk_forward_and_write(gold, year, predict_fn, model_name, *, out_root, threshold,
                                min_train_races=MIN_TRAIN_RACES, holdout=None, source=None,
-                               params=None, frozen_model=None, artifact_name=None, artifact_frame=None):
+                               params=None, frozen_model=None, save_model=None, model_filename=None):
     """Walk-forward over the season and write a comparable run folder."""
     predictions, metrics = walk_forward(
         gold, year, predict_fn, model_name, threshold=threshold,
@@ -107,5 +110,5 @@ def run_walk_forward_and_write(gold, year, predict_fn, model_name, *, out_root, 
     return write_run(
         out_root, model_name=model_name, gold=gold, predictions=predictions, metrics=metrics,
         params=params or {}, frozen_model=frozen_model or {}, source=source,
-        artifact_name=artifact_name, artifact_frame=artifact_frame,
+        save_model=save_model, model_filename=model_filename,
     )

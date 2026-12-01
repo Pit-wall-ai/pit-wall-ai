@@ -1,15 +1,19 @@
 """XGBoost to predict a pit stop within the next 2 laps (label stop_k2).
 
 Usage with the team backtest:
-    from models.xgboost_model import predict_xgboost
-    run_backtest(gold_df, models={"baseline": tyre_rule, "xgboost": predict_xgboost}, ...)
+    from pitwall.models.xgboost_model import predict_xgboost
+    run_backtest(gold_df, models={"xgboost": predict_xgboost}, ...)
 
 predict_xgboost(train_df, test_df) returns ONE calibrated probability per row of test_df.
 """
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from xgboost import XGBClassifier
+
+from .baseline import training_rows
 
 LABEL = "stop_k2"
 
@@ -29,6 +33,7 @@ CATEGORIES = {
     "compound": ["SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET"],
     "track_status": ["GREEN", "YELLOW", "SC", "VSC", "RED"],
 }
+BOOLEAN_FEATURES = ("is_pit_out_lap", "rainfall", "team_radio", "started_raining", "stopped_raining")
 
 
 def column_list():
@@ -47,15 +52,39 @@ def column_list():
 COLUMNS = column_list()
 
 
+@dataclass(frozen=True)
+class FittedXGBoost:
+    classifier: XGBClassifier
+    calibration: LogisticRegression
+    feature_columns: tuple[str, ...]
+
+    def predict(self, frame):
+        # Use the saved feature order even when the input columns arrive in a different order.
+        features = prepare(frame).loc[:, list(self.feature_columns)]
+        probabilities = self.classifier.predict_proba(features)[:, 1]
+        return self.calibration.predict_proba(logit(probabilities))[:, 1]
+
+
+def _encode_boolean(series):
+    if pd.api.types.is_bool_dtype(series):
+        return series.fillna(False).astype(int)
+    # CSV inference can produce an object column containing booleans and NaN.
+    values = series.astype("string").str.strip().str.lower()
+    encoded = values.map({"true": 1, "false": 0, "1": 1, "0": 0, "1.0": 1, "0.0": 0})
+    invalid = values.notna() & values.ne("") & encoded.isna()
+    if invalid.any():
+        raise ValueError(f"Invalid boolean value in {series.name}: {series.loc[invalid].iloc[0]!r}")
+    return encoded.fillna(0).astype(int)
+
+
 def prepare(d):
     """Copy of the Gold data with text columns one-hot encoded (0/1) and booleans as 0/1."""
     d = d.copy()
     for c, values in CATEGORIES.items():
         for v in values:
             d[f"{c}_{v}"] = (d[c] == v).astype(int)
-    for c in COLUMNS:
-        if d[c].dtype == bool:
-            d[c] = d[c].astype(int)
+    for c in BOOLEAN_FEATURES:
+        d[c] = _encode_boolean(d[c])
     return d
 
 
@@ -76,11 +105,20 @@ def logit(p):
     return np.log(p / (1 - p)).reshape(-1, 1)
 
 
-def predict_xgboost(train_df, test_df, label=LABEL):
-    """Train on train_df, return the calibrated probabilities for each row of test_df."""
-    train = prepare(train_df)
-    train = train[train[label].notna()]           # train only on laps with a known answer
-    test = prepare(test_df)
+def select_training_rows(train_df, label=LABEL):
+    """Apply the shared training exclusions while retaining wet and intermediate tyres.
+
+    Known label, not a red-flag lap, and not the lap of the stop itself.
+    """
+    return training_rows(train_df, label)
+
+
+def fit_xgboost(train_df, label=LABEL):
+    """Fit the classifier and its Platt calibration. The result can be saved with joblib."""
+    train_rows = select_training_rows(train_df, label)
+    if train_rows.empty or train_rows[label].nunique() < 2:
+        raise ValueError("Not enough labelled rows to fit the XGBoost model")
+    train = prepare(train_rows)
 
     # training races, from oldest to most recent
     order = (train[["session_key", "race_date"]].drop_duplicates()
@@ -89,7 +127,7 @@ def predict_xgboost(train_df, test_df, label=LABEL):
     def rows(race_list):
         return pd.concat([train[train["session_key"] == c] for c in race_list])
 
-    # honest predictions on the last 3 training races -> calibration
+    # Fit the calibrator on out-of-sample predictions for up to three recent training races.
     y_val, p_val = [], []
     for j in range(max(2, len(order) - 3), len(order)):
         before, val_race = rows(order[:j]), rows([order[j]])
@@ -103,5 +141,9 @@ def predict_xgboost(train_df, test_df, label=LABEL):
     # the real model, then the calibrated probabilities on the test race
     model = create_model(train[label].astype(int).values)
     model.fit(train[COLUMNS], train[label].astype(int))
-    p_test = model.predict_proba(test[COLUMNS])[:, 1]
-    return calibration.predict_proba(logit(p_test))[:, 1]
+    return FittedXGBoost(model, calibration, tuple(COLUMNS))
+
+
+def predict_xgboost(train_df, test_df, label=LABEL):
+    """Train on train_df, return the calibrated probabilities for each row of test_df."""
+    return fit_xgboost(train_df, label).predict(test_df)

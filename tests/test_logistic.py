@@ -8,6 +8,7 @@ from pitwall.models.logistic import (
     DRY_COMPOUNDS, feature_frame, fit_logistic, logistic_baseline, predict_logistic,
 )
 from pitwall.models.run_logistic import run_logistic
+from pitwall.models.store import load_model, predict
 from test_baseline import gold_season
 
 
@@ -86,11 +87,18 @@ def test_run_records_predictions_and_beats_chance_on_synthetic_data(tmp_path):
 
     predictions = pd.read_csv(run_dir / "predictions.csv")
     summary = json.loads((run_dir / "summary.json").read_text())
-    coeffs = pd.read_csv(run_dir / "coefficients.csv")
+    coeffs = pd.DataFrame(summary["frozen_model"]["coefficients"])
 
     assert set(summary["params"]["features"]) == set(["total_tyre_age", "laps_remaining",
                                                        "stint_number", "is_neutralised", "compound"])
     assert set(summary["params"]["dry_compounds"]) == set(DRY_COMPOUNDS)
     assert 11420 not in set(predictions["session_key"])
     assert summary["pooled"]["pr_auc"] > summary["pooled"]["positive_rate"]
+    assert summary["artifact"] == "model.joblib"
+    assert not (run_dir / "coefficients.csv").exists()
     assert coeffs["feature"].str.contains("total_tyre_age").any()
+    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11420])]
+    sample = training.head(3)
+    np.testing.assert_allclose(
+        predict(load_model(run_dir), sample), predict_logistic(fit_logistic(training), sample),
+    )

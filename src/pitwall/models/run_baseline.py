@@ -1,14 +1,14 @@
 """Walk-forward evaluation of the tyre baseline, with its predictions and metrics recorded.
 
 Usage:
-    python -m pitwall.models.run_baseline 2026 [--gold PATH] [--out DIR] [--threshold 0.30]
+    python -m pitwall.models.run_baseline 2026 [--gold PATH] [--out DIR] [--threshold 0.30] [--mlflow]
 
 Reads  <PITWALL_DATA_DIR>/gold/openf1/<year>/features_matrix.csv (or --gold)
 Writes <out>/<run_id>/:
     predictions.csv      one row per test lap (dashboard CSV contract + label and alert)
     metrics_per_race.csv one row per test race
-    model_table.csv      rate table fitted on every race except the holdout (the frozen baseline)
-    summary.json         pooled and per-race metrics, parameters, data source, git commit
+    model.joblib        fitted TyreHazard
+    summary.json         pooled metrics; compound rates live in frozen_model
 
 Main metrics are PR-AUC and Brier, reported with the positive rate of the same rows (the
 no-skill level of PR-AUC). Alert metrics depend on the threshold and are secondary.
@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 
+import joblib
 import pandas as pd
 
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
@@ -26,6 +27,7 @@ from pitwall.processing.features import INFERENCE_SESSIONS
 from .backtest import MIN_TRAIN_RACES
 from .baseline import AGE_CAP, PRIOR_STRENGTH, TARGET, fit_tyre_hazard, tyre_baseline
 from .reporting import run_walk_forward_and_write
+from .store import MODEL_FILENAME, log_if_requested, publish_if_requested
 
 MODEL = "baseline_tyre"
 
@@ -52,8 +54,8 @@ def run_baseline(gold, year, *, out_root="reports/baseline_tyre", threshold=ALER
             "global_rate": final_model.global_rate,
             "compound_rates": final_model.compound_rates,
         },
-        artifact_name="model_table.csv",
-        artifact_frame=final_model.table,
+        save_model=lambda path: joblib.dump(final_model, path),
+        model_filename=MODEL_FILENAME,
     )
 
 
@@ -64,6 +66,8 @@ def main(argv=None):
     parser.add_argument("--out", default="reports/baseline_tyre", help="Folder for the run folders")
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD, help="Alert threshold")
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
+    parser.add_argument("--bucket", help="Publish this run to s3://BUCKET/models/baseline_tyre/")
+    parser.add_argument("--mlflow", action="store_true", help="Log model.joblib and summary.json to MLFLOW_TRACKING_URI")
     args = parser.parse_args(argv)
 
     root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
@@ -77,6 +81,8 @@ def main(argv=None):
     print(f"positive rate {pooled['positive_rate']:.4f} | PR-AUC {pooled['pr_auc']:.4f} "
           f"(lift {pooled['pr_auc_lift']:.2f}) | Brier {pooled['brier']:.4f} (skill {pooled['brier_skill']:.3f})")
     print("Written to", run_dir)
+    publish_if_requested(args.bucket, run_dir)
+    log_if_requested(args.mlflow, run_dir)
 
 
 if __name__ == "__main__":

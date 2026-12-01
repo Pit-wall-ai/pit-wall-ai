@@ -9,6 +9,7 @@ from pitwall.models.baseline import (
     fit_tyre_hazard, predict_tyre_hazard, training_rows, tyre_baseline,
 )
 from pitwall.models.run_baseline import run_baseline
+from pitwall.models.store import load_model, predict
 
 
 def cells(*groups):
@@ -114,7 +115,7 @@ def test_run_records_predictions_metrics_and_frozen_table(tmp_path):
     predictions = pd.read_csv(run_dir / "predictions.csv")
     metrics = pd.read_csv(run_dir / "metrics_per_race.csv")
     summary = json.loads((run_dir / "summary.json").read_text())
-    table = pd.read_csv(run_dir / "model_table.csv")
+    table = load_model(run_dir).table
 
     assert 11420 not in set(predictions["session_key"]) | set(metrics["session_key"])
     assert 11420 not in summary["frozen_model"]["trained_on_sessions"]
@@ -131,7 +132,14 @@ def test_run_records_predictions_metrics_and_frozen_table(tmp_path):
     assert pooled["pr_auc_lift"] == pytest.approx(pooled["pr_auc"] / pooled["positive_rate"])
     assert pooled["pr_auc"] > pooled["positive_rate"]          # tyre age carries signal here
     assert summary["params"]["holdout_sessions"] == [11420]
+    assert summary["artifact"] == "model.joblib"
+    assert not (run_dir / "model_table.csv").exists()
     assert set(table["compound"]) == {"HARD", "MEDIUM"}
+    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11420])]
+    sample = training.head(3)
+    np.testing.assert_allclose(
+        predict(load_model(run_dir), sample), predict_tyre_hazard(fit_tyre_hazard(training), sample),
+    )
 
 
 def test_exported_scores_match_backtest_with_the_same_races_and_threshold(tmp_path):
