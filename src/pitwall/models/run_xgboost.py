@@ -5,7 +5,7 @@ evaluating strictly in walk-forward order on YEAR.
 
 Usage:
     python -m pitwall.models.run_xgboost 2026 [--seasons 2023 2024 2025 2026]
-        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--gold PATH] [--out DIR] [--threshold 0.15] [--min-train-races N]
         [--bucket BUCKET] [--mlflow]
 """
 

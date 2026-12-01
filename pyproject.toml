@@ -12,11 +12,15 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "boto3[crt]>=1.44.9",
+    "fastapi>=0.115",
+    "httpx>=0.28",
     "mlflow>=3.1.0",
     "pandas>=3.1.1",
     "pandera>=0.36.0",
+    "pydantic>=2",
     "scikit-learn>=1.9.1",
     "streamlit>=1.67.0",
+    "uvicorn>=0.34",
     "xgboost>=2.1.0",
 ]
 

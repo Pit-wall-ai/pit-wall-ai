@@ -132,7 +132,7 @@ def test_run_writes_the_shared_folder(tmp_path, monkeypatch):
     assert predictions["session_key"].unique().tolist() == [1005]
     assert summary["model"] == "xgboost_v1"
     assert summary["artifact"] == "model.joblib"
-    assert summary["params"]["alert_threshold"] == 0.3
+    assert summary["params"]["alert_threshold"] == 0.15
     assert (run_dir / "metrics_per_race.csv").is_file()
     assert not (run_dir / "model_table.csv").exists()
     loaded = load_model(run_dir)
