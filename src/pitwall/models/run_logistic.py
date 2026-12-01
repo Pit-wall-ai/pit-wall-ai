@@ -1,22 +1,24 @@
 """Walk-forward evaluation of the five-feature logistic model.
 
+Trains on all available seasons up to YEAR (2023-2026 by default) while
+evaluating strictly in walk-forward order on YEAR.
+
 Usage:
-    python -m pitwall.models.run_logistic 2026 [--gold PATH] [--out DIR] [--threshold 0.30] [--mlflow]
+    python -m pitwall.models.run_logistic 2026 [--seasons 2023 2024 2025 2026]
+        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--C 1.0] [--bucket BUCKET] [--mlflow]
 
 Writes the same four files as the tyre baseline. Coefficients stay in summary.json.
 """
 import argparse
 import json
-import os
-from pathlib import Path
 
 import joblib
-import pandas as pd
 
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
 from pitwall.processing.features import INFERENCE_SESSIONS
 
-from .backtest import MIN_TRAIN_RACES
+from .backtest import MIN_TRAIN_RACES, add_gold_arguments, load_gold_seasons
 from .baseline import TARGET
 from .logistic import (
     DRY_COMPOUNDS, FEATURE_COLUMNS, coefficient_table, fit_logistic, predict_logistic,
@@ -64,7 +66,7 @@ def run_logistic(gold, year, *, out_root="reports/logistic_v1", threshold=ALERT_
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("year", type=int)
-    parser.add_argument("--gold", help="Gold features_matrix.csv (default: from PITWALL_DATA_DIR)")
+    add_gold_arguments(parser)
     parser.add_argument("--out", default="reports/logistic_v1", help="Folder for the run folders")
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD)
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
@@ -73,10 +75,15 @@ def main(argv=None):
     parser.add_argument("--mlflow", action="store_true", help="Log the run and register the model in MLflow")
     args = parser.parse_args(argv)
 
-    root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
-    gold_path = Path(args.gold) if args.gold else root / "gold" / "openf1" / str(args.year) / "features_matrix.csv"
-    run_dir = run_logistic(pd.read_csv(gold_path), args.year, out_root=args.out, threshold=args.threshold,
-                           min_train_races=args.min_train_races, C=args.C, source=gold_path)
+    gold_df, source = load_gold_seasons(
+        max_year=args.year,
+        seasons=args.seasons,
+        gold_path=args.gold,
+    )
+    run_dir = run_logistic(
+        gold_df, args.year, out_root=args.out, threshold=args.threshold,
+        min_train_races=args.min_train_races, C=args.C, source=source,
+    )
 
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     pooled = summary["pooled"]

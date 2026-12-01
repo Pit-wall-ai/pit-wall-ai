@@ -1,7 +1,11 @@
 """Walk-forward evaluation of the random forest, recorded like the other models.
 
+Trains on all available seasons up to YEAR (2023-2026 by default) while
+evaluating strictly in walk-forward order on YEAR.
+
 Usage:
-    python -m pitwall.models.run_random_forest 2026 [--gold PATH] [--out DIR] [--threshold 0.30]
+    python -m pitwall.models.run_random_forest 2026 [--seasons 2023 2024 2025 2026]
+        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
         [--features base|extended] [--all-compounds] [--seed 0]
         [--n-estimators 300] [--min-samples-leaf 30] [--bucket BUCKET] [--mlflow]
 
@@ -17,16 +21,13 @@ One seed per run: run seeds 0, 1 and 2 to see how much the scores move with the 
 """
 import argparse
 import json
-import os
-from pathlib import Path
 
 import joblib
-import pandas as pd
 
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
 from pitwall.processing.features import INFERENCE_SESSIONS
 
-from .backtest import MIN_TRAIN_RACES
+from .backtest import MIN_TRAIN_RACES, add_gold_arguments, load_gold_seasons
 from .baseline import TARGET
 from .random_forest import (
     FEATURE_SETS, MAX_FEATURES, MIN_SAMPLES_LEAF, N_ESTIMATORS,
@@ -108,7 +109,7 @@ def run_random_forest(gold, year, *, out_root=None, threshold=ALERT_THRESHOLD,
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("year", type=int)
-    parser.add_argument("--gold", help="Gold features_matrix.csv (default: from PITWALL_DATA_DIR)")
+    add_gold_arguments(parser)
     parser.add_argument("--out", help="Folder for the run folders (default: reports/<model name>)")
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD)
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
@@ -123,13 +124,16 @@ def main(argv=None):
     parser.add_argument("--mlflow", action="store_true", help="Log model.joblib and summary.json to MLFLOW_TRACKING_URI")
     args = parser.parse_args(argv)
 
-    root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
-    gold_path = Path(args.gold) if args.gold else root / "gold" / "openf1" / str(args.year) / "features_matrix.csv"
+    gold_df, source = load_gold_seasons(
+        max_year=args.year,
+        seasons=args.seasons,
+        gold_path=args.gold,
+    )
     run_dir = run_random_forest(
-        pd.read_csv(gold_path), args.year, out_root=args.out, threshold=args.threshold,
+        gold_df, args.year, out_root=args.out, threshold=args.threshold,
         min_train_races=args.min_train_races, feature_set=args.features,
         dry_only=not args.all_compounds, seed=args.seed, n_estimators=args.n_estimators,
-        min_samples_leaf=args.min_samples_leaf, source=gold_path,
+        min_samples_leaf=args.min_samples_leaf, source=source,
     )
 
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))

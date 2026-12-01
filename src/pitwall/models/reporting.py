@@ -1,12 +1,15 @@
 """Format walk-forward results and write pit-stop model reports."""
+import hashlib
 import json
 import math
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from hashlib import file_digest
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
 from .backtest import (
     ALERT_METRICS, MIN_TRAIN_RACES, PROBABILITY_METRICS, RaceResult,
     iter_backtest_results, probability_metrics,
@@ -62,6 +65,27 @@ def json_ready(value):
     return value
 
 
+def _source_metadata(source: str | Path | Sequence[str | Path]) -> dict:
+    """Compute path metadata and SHA-256 fingerprint for one or multiple Gold files."""
+    if isinstance(source, (str, Path)):
+        path = Path(source)
+        with path.open("rb") as handle:
+            return {"path": str(path), "sha256": file_digest(handle, "sha256").hexdigest()}
+
+    paths = [Path(p) for p in source]
+    digest = hashlib.sha256()
+    for path in paths:
+        # Include relative/file name so file order and identity affect the fingerprint
+        digest.update(str(path).encode("utf-8"))
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+    return {
+        "path": [str(p) for p in paths],
+        "sha256": digest.hexdigest(),
+    }
+
+
 def write_run(out_root, *, model_name, gold, predictions, metrics, params, frozen_model, source=None,
               save_model=None, model_filename=None):
     """Create a new run folder: predictions, metrics, summary, and model.joblib."""
@@ -70,8 +94,7 @@ def write_run(out_root, *, model_name, gold, predictions, metrics, params, froze
     run_id = f"{created:%Y%m%dT%H%M%SZ}"
     data = {"rows": len(gold)}
     if source is not None:
-        with Path(source).open("rb") as handle:
-            data.update(path=str(source), sha256=file_digest(handle, "sha256").hexdigest())
+        data.update(_source_metadata(source))
 
     if save_model is None or not model_filename:
         raise ValueError("A run must save model.joblib")

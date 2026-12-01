@@ -1,13 +1,18 @@
 """Walk-forward evaluation of the tyre baseline, with its predictions and metrics recorded.
 
-Usage:
-    python -m pitwall.models.run_baseline 2026 [--gold PATH] [--out DIR] [--threshold 0.30] [--mlflow]
+Trains on all available seasons up to YEAR (2023-2026 by default) while
+evaluating strictly in walk-forward order on YEAR.
 
-Reads  <PITWALL_DATA_DIR>/gold/openf1/<year>/features_matrix.csv (or --gold)
+Usage:
+    python -m pitwall.models.run_baseline 2026 [--seasons 2023 2024 2025 2026]
+        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--bucket BUCKET] [--mlflow]
+
+Reads  <PITWALL_DATA_DIR>/gold/openf1/<season>/features_matrix.csv (or --gold)
 Writes <out>/<run_id>/:
     predictions.csv      one row per test lap (dashboard CSV contract + label and alert)
     metrics_per_race.csv one row per test race
-    model.joblib        fitted TyreHazard
+    model.joblib         fitted TyreHazard
     summary.json         pooled metrics; compound rates live in frozen_model
 
 Main metrics are PR-AUC and Brier, reported with the positive rate of the same rows (the
@@ -15,16 +20,13 @@ no-skill level of PR-AUC). Alert metrics depend on the threshold and are seconda
 """
 import argparse
 import json
-import os
-from pathlib import Path
 
 import joblib
-import pandas as pd
 
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
 from pitwall.processing.features import INFERENCE_SESSIONS
 
-from .backtest import MIN_TRAIN_RACES
+from .backtest import MIN_TRAIN_RACES, add_gold_arguments, load_gold_seasons
 from .baseline import AGE_CAP, PRIOR_STRENGTH, TARGET, fit_tyre_hazard, tyre_baseline
 from .reporting import run_walk_forward_and_write
 from .store import MODEL_FILENAME, log_if_requested, publish_if_requested
@@ -62,7 +64,7 @@ def run_baseline(gold, year, *, out_root="reports/baseline_tyre", threshold=ALER
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("year", type=int)
-    parser.add_argument("--gold", help="Gold features_matrix.csv (default: from PITWALL_DATA_DIR)")
+    add_gold_arguments(parser)
     parser.add_argument("--out", default="reports/baseline_tyre", help="Folder for the run folders")
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD, help="Alert threshold")
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
@@ -70,10 +72,15 @@ def main(argv=None):
     parser.add_argument("--mlflow", action="store_true", help="Log the run and register the model in MLflow")
     args = parser.parse_args(argv)
 
-    root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
-    gold_path = Path(args.gold) if args.gold else root / "gold" / "openf1" / str(args.year) / "features_matrix.csv"
-    run_dir = run_baseline(pd.read_csv(gold_path), args.year, out_root=args.out, threshold=args.threshold,
-                           min_train_races=args.min_train_races, source=gold_path)
+    gold_df, source = load_gold_seasons(
+        max_year=args.year,
+        seasons=args.seasons,
+        gold_path=args.gold,
+    )
+    run_dir = run_baseline(
+        gold_df, args.year, out_root=args.out, threshold=args.threshold,
+        min_train_races=args.min_train_races, source=source,
+    )
 
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     pooled = summary["pooled"]
