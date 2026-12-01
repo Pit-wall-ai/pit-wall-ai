@@ -1,10 +1,11 @@
+import argparse
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator
 import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss
-
 
 MIN_TRAIN_RACES = 5
 ALERT_METRICS = ["true_stops", "detected_stops", "recall_stops", "mean_lead_laps", "false_alarms"]
@@ -28,6 +29,59 @@ class RaceResult:
     alerts: np.ndarray
     scored: np.ndarray
     metrics: dict
+
+def load_gold_seasons(
+    root: str | Path | None = None,
+    max_year: int | None = None,
+    seasons: list[int] | None = None,
+    gold_path: str | Path | None = None,
+) -> tuple[pd.DataFrame, Path | list[Path]]:
+    """Load a single Gold CSV (--gold) or concatenate multiple seasons from PITWALL_DATA_DIR."""
+    if gold_path is not None:
+        path = Path(gold_path)
+        return pd.read_csv(path), path
+
+    data_root = Path(root or os.environ.get("PITWALL_DATA_DIR", "data"))
+    gold_root = data_root / "gold" / "openf1"
+
+    if seasons:
+        paths = [gold_root / str(y) / "features_matrix.csv" for y in sorted(seasons)]
+    else:
+        paths = sorted(
+            p / "features_matrix.csv"
+            for p in gold_root.iterdir()
+            if p.is_dir()
+            and p.name.isdigit()
+            and (max_year is None or int(p.name) <= max_year)
+            and (p / "features_matrix.csv").exists()
+        )
+
+    missing = [p for p in paths if not p.exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing Gold files: {[str(p) for p in missing]}")
+    if not paths:
+        raise FileNotFoundError(f"No features_matrix.csv found under {gold_root}")
+
+    frames = [pd.read_csv(p) for p in paths]
+    df = pd.concat(frames, ignore_index=True)
+
+    # Guard against accidental duplicate rows if a season was merged twice
+    if {"session_key", "driver_number", "lap_number"}.issubset(df.columns):
+        df = df.drop_duplicates(subset=["session_key", "driver_number", "lap_number"], keep="last")
+
+    return df, paths
+
+
+def add_gold_arguments(parser: argparse.ArgumentParser, default_seasons=(2023, 2024, 2025, 2026)) -> None:
+    """Register --gold and --seasons CLI flags for model runner scripts."""
+    parser.add_argument("--gold", help="Path to a pre-merged Gold features_matrix.csv")
+    parser.add_argument(
+        "--seasons",
+        type=int,
+        nargs="+",
+        default=list(default_seasons),
+        help="Seasons to load from PITWALL_DATA_DIR/gold/openf1/<year>/ (default: 2023 2024 2025 2026)",
+    )
 
 
 def iter_walk_forward(
@@ -249,3 +303,4 @@ def run_backtest(
         report_df.to_csv(out_path, index=False)
 
     return report_df
+

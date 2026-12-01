@@ -1,7 +1,12 @@
 """Run XGBoost with the shared walk-forward evaluation and report format.
 
+Trains on all available seasons up to YEAR (2023–2026 by default) while
+evaluating strictly in walk-forward order on YEAR.
+
 Usage:
-    python -m pitwall.models.run_xgboost 2026 [--gold PATH] [--out DIR] [--threshold 0.30] [--mlflow]
+    python -m pitwall.models.run_xgboost 2026 [--seasons 2023 2024 2025 2026]
+        [--gold PATH] [--out DIR] [--threshold 0.30] [--min-train-races N]
+        [--bucket BUCKET] [--mlflow]
 """
 
 import argparse
@@ -15,7 +20,7 @@ import pandas as pd
 from pitwall.dashboard.predictions import ALERT_THRESHOLD
 from pitwall.processing.features import INFERENCE_SESSIONS
 
-from .backtest import MIN_TRAIN_RACES
+from .backtest import MIN_TRAIN_RACES, add_gold_arguments, load_gold_seasons
 from .reporting import run_walk_forward_and_write
 from .store import MODEL_FILENAME, log_if_requested, publish_if_requested
 from .xgboost_model import COLUMNS, LABEL, fit_xgboost, predict_xgboost
@@ -57,7 +62,7 @@ def run_xgboost(gold, year, *, out_root="reports/xgboost_v1", threshold=ALERT_TH
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("year", type=int)
-    parser.add_argument("--gold", help="Gold features_matrix.csv (default: from PITWALL_DATA_DIR)")
+    add_gold_arguments(parser)
     parser.add_argument("--out", default="reports/xgboost_v1", help="Folder for the run folders")
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD, help="Alert threshold")
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
@@ -65,11 +70,14 @@ def main(argv=None):
     parser.add_argument("--mlflow", action="store_true", help="Log the run and register the model in MLflow")
     args = parser.parse_args(argv)
 
-    root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))
-    gold_path = Path(args.gold) if args.gold else root / "gold" / "openf1" / str(args.year) / "features_matrix.csv"
+    gold_df, source = load_gold_seasons(
+        max_year=args.year,
+        seasons=args.seasons,
+        gold_path=args.gold,
+    )
     run_dir = run_xgboost(
-        pd.read_csv(gold_path), args.year, out_root=args.out, threshold=args.threshold,
-        min_train_races=args.min_train_races, source=gold_path,
+        gold_df, args.year, out_root=args.out, threshold=args.threshold,
+        min_train_races=args.min_train_races, source=source,
     )
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     pooled = summary["pooled"]
@@ -82,7 +90,6 @@ def main(argv=None):
     publish_if_requested(args.bucket, run_dir)
     log_if_requested(args.mlflow, run_dir)
     return run_dir
-
 
 if __name__ == "__main__":
     main()
