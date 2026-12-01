@@ -65,12 +65,13 @@ aws login --profile pitwall
 
 `MLFLOW_TRACKING_URI` must be that HTTPS address. A Neon or Postgres URL is the server's metadata store, and the client rejects it.
 
-`--mlflow` then does three things on one MLflow run:
+`--mlflow` records one MLflow run:
 
-1. Creates the experiment named `baseline_tyre`, `logistic_v1`, or `xgboost_v1`. The run name is the local `run_id`.
-2. Uploads `model.joblib` and `summary.json`. The upload goes to S3, so the laptop needs the AWS profile above.
-3. Registers that model. The Registered Models name is the experiment name.
+1. Uses the experiment named `baseline_tyre`, `logistic_v1`, or `xgboost_v1`, creating it if needed. The run name is the local `run_id`.
+2. Logs the parameters and available pooled backtest metrics from `summary.json` in the run's Parameters and Metrics tabs.
+3. Uploads `summary.json` as a run artifact and includes `model.joblib` in the MLflow model package. These uploads go to S3, so the laptop needs the AWS profile above.
+4. Registers the model under the experiment name.
 
-The UI is https://mlflow.pitwall-ai.duckdns.org. Experiments lists the run. Registered Models lists it only after step 3 finishes.
+The UI is https://mlflow.pitwall-ai.duckdns.org. Experiments lists the run. Registered Models lists the model version after registration.
 
 The local `reports/` folder is written before the upload. If the upload fails, that folder is still complete and can be loaded with `load_model`.

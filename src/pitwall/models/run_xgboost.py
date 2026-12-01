@@ -62,7 +62,7 @@ def main(argv=None):
     parser.add_argument("--threshold", type=float, default=ALERT_THRESHOLD, help="Alert threshold")
     parser.add_argument("--min-train-races", type=int, default=MIN_TRAIN_RACES)
     parser.add_argument("--bucket", help="Publish this run to s3://BUCKET/models/xgboost_v1/")
-    parser.add_argument("--mlflow", action="store_true", help="Log model.joblib and summary.json to MLFLOW_TRACKING_URI")
+    parser.add_argument("--mlflow", action="store_true", help="Log the run and register the model in MLflow")
     args = parser.parse_args(argv)
 
     root = Path(os.environ.get("PITWALL_DATA_DIR", "data"))

@@ -1,5 +1,6 @@
 """Load the model.joblib written in a run folder, or record it in MLflow."""
 import json
+import math
 import os
 from pathlib import Path
 
@@ -115,7 +116,7 @@ def _load_pyfunc(data_path):
 
 
 def log_run(run_dir, *, uri=None):
-    """Record model.joblib and summary.json, then register that model."""
+    """Log run metadata and the summary, then package and register the model."""
     import mlflow
 
     uri = tracking_uri(uri)
@@ -124,10 +125,23 @@ def log_run(run_dir, *, uri=None):
     model_path = run_dir / MODEL_FILENAME
     if summary.get("artifact") != MODEL_FILENAME or not model_path.is_file():
         raise ValueError(f"Run {run_dir} has no {MODEL_FILENAME} to log")
+    params = {
+        key: json.dumps(value) if isinstance(value, (list, dict)) else value
+        for key, value in summary.get("params", {}).items()
+        if value is not None
+    }
+    metrics = {
+        key: float(value)
+        for key, value in summary.get("pooled", {}).items()
+        if type(value) in (int, float) and math.isfinite(value)
+    }
     mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(summary["model"])
     with mlflow.start_run(run_name=summary["run_id"]) as run:
-        mlflow.log_artifact(str(model_path))
+        if params:
+            mlflow.log_params(params)
+        if metrics:
+            mlflow.log_metrics(metrics)
         mlflow.log_artifact(str(run_dir / "summary.json"))
         logged = mlflow.pyfunc.log_model(
             name="model",

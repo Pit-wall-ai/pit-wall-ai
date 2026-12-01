@@ -185,7 +185,7 @@ def test_log_run_rejects_a_database_url(tmp_path):
         log_run(tmp_path, uri="postgresql://pitwall@ep.neon.tech/mlflow")
 
 
-def test_log_run_sends_the_model_and_summary(tmp_path, monkeypatch):
+def test_log_run_records_metadata_and_registers_model(tmp_path, monkeypatch):
     run_dir = tmp_path / "20260101T000000Z"
     run_dir.mkdir()
     (run_dir / "model.joblib").write_bytes(b"model")
@@ -193,6 +193,13 @@ def test_log_run_sends_the_model_and_summary(tmp_path, monkeypatch):
         "model": "logistic_v1",
         "run_id": "20260101T000000Z",
         "artifact": "model.joblib",
+        "params": {
+            "season": 2026,
+            "alert_threshold": 0.3,
+            "min_train_races": 5,
+            "holdout_sessions": [11420],
+        },
+        "pooled": {"rows": 12, "pr_auc": 0.2, "brier": 0.1, "pr_auc_lift": None},
     }))
     mlflow = MagicMock()
     active = MagicMock()
@@ -206,8 +213,11 @@ def test_log_run_sends_the_model_and_summary(tmp_path, monkeypatch):
     mlflow.set_tracking_uri.assert_called_once_with("https://mlflow.pitwall-ai.duckdns.org")
     mlflow.set_experiment.assert_called_once_with("logistic_v1")
     mlflow.start_run.assert_called_once_with(run_name="20260101T000000Z")
-    logged = [call.args[0] for call in mlflow.log_artifact.call_args_list]
-    assert logged == [str(run_dir / "model.joblib"), str(run_dir / "summary.json")]
+    mlflow.log_params.assert_called_once_with({
+        "season": 2026, "alert_threshold": 0.3, "min_train_races": 5, "holdout_sessions": "[11420]",
+    })
+    mlflow.log_metrics.assert_called_once_with({"rows": 12.0, "pr_auc": 0.2, "brier": 0.1})
+    mlflow.log_artifact.assert_called_once_with(str(run_dir / "summary.json"))
     logged_model = mlflow.pyfunc.log_model.call_args.kwargs
     assert logged_model["name"] == "model"
     assert logged_model["loader_module"] == "pitwall.models.store"
