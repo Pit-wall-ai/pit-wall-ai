@@ -10,7 +10,7 @@ import pandas as pd
 KEYS = ["session_key", "driver_number", "lap_number"]
 COLUMNS = [*KEYS, "probability"]
 CONTEXT_COLUMNS = ["driver_name", "position", "compound", "lap_number_stint", "race_name", "total_laps", "is_pit_lap"]
-ALERT_THRESHOLD = 0.30
+ALERT_THRESHOLD = 0.15
 HORIZON = 2
 
 
