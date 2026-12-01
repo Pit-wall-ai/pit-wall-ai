@@ -1,71 +1,68 @@
-# Pit Wall — Évaluation d'XGBoost (walk-forward, saison 2026)
+# Pit Wall — Évaluation d'XGBoost (walk-forward 2026, entraînement 2023-2025)
 
-Date : 30 novembre 2026. Label : `stop_k2` (arrêt aux stands dans les 2 prochains tours).
-Données : les 20 courses `train` de 2026 (Las Vegas exclue). 16 courses testées (courses 5 à 20), chacune avec un modèle entraîné sur les courses précédentes uniquement.
-
-Les tableaux ci-dessous décrivent l'exécution d'avant l'alignement : filtre « label connu » seulement, seuil 0,15, et une règle `0,15 × tyre_age_compound` nommée baseline. Il faut relancer `run_xgboost` avant de lire ces chiffres comme le résultat courant.
-
-## Sauvegarder et charger le modèle
-
-`run_xgboost` écrit le même dossier que le baseline et la logistique :
-`predictions.csv`, `metrics_per_race.csv`, `summary.json` et `model.joblib`.
-
-```sh
-uv run --locked python -m pitwall.models.run_xgboost 2026 --gold data/features_matrix.csv
-```
-
-```python
-from pitwall.models.store import load_model, predict
-
-model = load_model("reports/xgboost_v1/<run_id>")
-probabilities = predict(model, gold_rows)
-```
-
-`gold_rows` contient les features Gold des tours à prédire. L'API renvoie
-une probabilité calibrée par ligne, dans l'ordre des lignes fournies.
+Date : 1er décembre 2026. Label : `stop_k2` (arrêt aux stands dans les 2 prochains tours).
+Cette version remplace celle du 30 novembre (entraînement sur 2026 seul), conservée en résumé au §5.
 
 ## 1. Méthode
 
-- **Métrique principale : PR-AUC**, calculée par course puis moyennée (moyenne ± écart-type). Environ 6 % des tours précèdent un arrêt : un modèle au hasard fait environ 0,06. L'accuracy est écartée (« jamais d'arrêt » fait déjà 94 %).
-- **Compléments** : Brier (calibration), et au niveau de l'arrêt (backtest de l'équipe) : arrêts détectés 1 à 3 tours avant, nombre de tours d'avance, fausses alertes par course.
-- **Repères** : « jamais d'arrêt » et une règle sur l'usure des pneus (`tyre_age_compound` utilisé comme score).
-- **Modèle** : XGBoost, `max_depth=2`, 150 arbres, `min_child_weight=20`, `scale_pos_weight` (pondération), puis calibration de Platt sur les 3 dernières courses d'entraînement. 29 colonnes (one-hot de `compound` et `track_status`). Retirées : `pit_stops_so_far` (fuite possible), `pressure`, `humidity`, `wind_speed`, `wind_direction` (elles permettent surtout de reconnaître une course).
-- **Deux calculs de PR-AUC**, à ne pas mélanger : celui du notebook (toutes les lignes avec une réponse connue) et celui du backtest de l'équipe (sans les tours sous safety car/VSC).
-- Code : `src/pitwall/models/run_xgboost.py` écrit le même dossier que le baseline et la logistique (`predictions.csv`, `metrics_per_race.csv`, `summary.json`, `model.joblib`). `eval_xgboost.py` compare ensuite ces dossiers, sans réentraîner.
+- **Données** : saisons 2023, 2024, 2025 (entraînement) puis walk-forward sur 2026 : chaque course 2026 est testée avec un modèle entraîné sur 2023-2025 et les courses 2026 déjà courues. Las Vegas est exclue (réservée à la démo).
+- **Métriques** : PR-AUC (un modèle au hasard fait environ 0,06, car 6 % des tours précèdent un arrêt), Brier skill (calibration), et au niveau de l'arrêt : rappel, tours d'avance, fausses alertes. Les tours sous safety car / VSC ne sont pas notés.
+- **Deux façons de calculer la PR-AUC, à ne pas mélanger** : *mélangée* (toutes les courses ensemble) et *par course* (moyenne des courses). Elles ne donnent pas le même classement (voir §2).
+- **Modèle** : XGBoost, `max_depth=2`, 150 arbres, `min_child_weight=20`, pondération des positifs, calibration de Platt sur les 3 dernières courses d'entraînement, 29 colonnes. Hyperparamètres inchangés depuis la v1.
+- **Changement depuis la v1** : les lignes d'entraînement sont choisies par `training_rows` (`baseline.py`, commun à tous les modèles) : label connu, tour sous drapeau rouge et tour de l'arrêt lui-même exclus, pneus pluie conservés. Cela explique des chiffres un peu différents de l'ancien rapport.
+- **Code** : `xgboost_model.py` (modèle), `run_xgboost.py` (walk-forward commun et rapports), `backtest.py` (cadre commun). `eval_xgboost.py` ne fait plus que comparer les `summary.json` des runs.
 
 ## 2. Résultats
 
-### Calcul du notebook (16 courses testées)
+### PR-AUC mélangée (comparaison des 4 modèles, mêmes courses 2026)
 
-| | « Jamais d'arrêt » | Règle des pneus | XGBoost |
+| Modèle | PR-AUC | Lift (÷ hasard) | Brier skill |
 |---|---|---|---|
-| PR-AUC moyenne | 0,060 | 0,172 | 0,202 |
-| Écart-type entre courses | 0,019 | 0,071 | 0,084 |
+| Règle des pneus | 0,112 | 1,87 | 0,026 |
+| Régression logistique | 0,125 | 2,09 | 0,008 |
+| Random forest | 0,128 | 2,16 | 0,008 |
+| **XGBoost** | **0,154** | **2,58** | **0,043** |
 
-- XGBoost devant la règle sur 10 courses sur 16. Écart moyen +0,031.
-- Courses 5 à 10 (sur lesquelles la configuration a été réglée) : écart +0,033.
-- Courses 11 à 20 (non regardées pendant le réglage) : écart +0,029.
+XGBoost est premier sur ces trois colonnes. Seul son Brier skill est nettement au-dessus de la règle des pneus : les probabilités de la logistique et de la random forest sont moins bien calibrées.
 
-### Backtest de l'équipe (seuil 0,15 pour les deux modèles)
+### PR-AUC course par course (21 courses, calcul sur le tableau de comparaison)
 
-| | rappel arrêts | avance (tours) | fausses alertes / course | PR-AUC | Brier |
+| XGBoost contre… | Écart moyen | Erreur type | Courses où XGBoost est devant |
+|---|---|---|---|
+| Règle des pneus | +0,031 | 0,015 | 14 sur 21 |
+| Random forest | +0,029 | 0,015 | 15 sur 21 |
+| Régression logistique | −0,032 | 0,024 | 9 sur 21 |
+
+- Contre la règle des pneus et la random forest : avance d'environ 2 erreurs types, à la limite de la significativité.
+- Contre la logistique : pas d'avantage. Sa moyenne par course (0,240) dépasse celle d'XGBoost (0,209), surtout grâce à deux courses (Japon 0,570, Azerbaïdjan 0,516) ; l'écart médian est quasi nul (−0,004).
+- Hypothèse (non vérifiée) : la logistique classe bien les tours à l'intérieur d'une course mais ses probabilités sont mal calibrées d'une course à l'autre, ce qui pénalise sa PR-AUC mélangée.
+
+### Étude du seuil d'alerte (`threshold_study.py`, 15 courses de test 2026, moyenne par course)
+
+| Seuil | XGBoost : rappel | avance (tours) | fausses alertes | Règle pneus : rappel | fausses alertes |
 |---|---|---|---|---|---|
-| Règle des pneus | 0,521 | 2,72 | 39,6 | 0,209 | 0,058 (pas une probabilité) |
-| XGBoost | 0,274 | 1,59 | 21,6 | 0,213 | 0,054 |
+| 0,10 | 0,63 | 2,73 | 57,7 | 0,79 | 61,7 |
+| **0,15** | **0,41** | **1,98** | **37,5** | 0,51 | 39,5 |
+| 0,20 | 0,27 | 1,53 | 23,9 | 0,29 | 21,6 |
+| 0,25 | 0,13 | 1,10 | 11,1 | 0,15 | 11,3 |
+| 0,30 | 0,09 | 0,92 | 5,6 | 0,08 | 6,5 |
 
-- XGBoost devant sur 10 courses sur 16, écart moyen de PR-AUC +0,004, erreur type d'environ 0,035 : aucun écart distinguable de zéro.
-- Au même seuil de 0,15, XGBoost déclenche environ 22 alertes par course contre environ 40 pour la règle, mais détecte moins d'arrêts (27 % contre 52 %). Les deux n'ont pas le même point de fonctionnement : ce tableau ne dit pas lequel est le meilleur à nombre égal de fausses alertes.
-- Une comparaison à fausses alertes égales, faite avec une version précédente du calcul d'alertes (donc indicative), donnait un rappel voisin : environ 0,49 pour la règle et 0,46 pour XGBoost autour de 40 fausses alertes par course. Elle n'a pas été refaite avec le backtest actuel.
+- À nombre de fausses alertes égal, XGBoost et la règle des pneus détectent à peu près autant d'arrêts (la règle est même un peu meilleure vers 0,10-0,15). L'avantage d'XGBoost est sa calibration, pas la détection.
+- Avec le seuil de 0,30 du dashboard, le rappel n'est que de 0,09 : l'outil n'alertait presque jamais.
 
-## 3. Lecture
+## 3. Décision
 
-- XGBoost fait environ 3 fois mieux que le hasard, mais pas clairement mieux que la règle des pneus : l'écart de PR-AUC est de +0,031 avec le calcul du notebook et de +0,004 avec le backtest de l'équipe, dans les deux cas bien en dessous de la dispersion entre courses (écart-type de 0,08 environ).
-- Selon la règle de décision (garder le plus simple sauf gain net, supérieur à la dispersion entre courses), **XGBoost n'est pas retenu à ce stade** : le choix final se fera entre la régression logistique, la random forest et XGBoost dans le même backtest.
-- Les performances absolues sont faibles : pour retrouver 4 à 5 arrêts sur 10, il faut accepter environ 40 fausses alertes par course. Les variables importantes sont celles de l'usure des pneus (`stint_number`, `lap_number_stint`, `tyre_age_compound`), c'est-à-dire ce que la règle utilise déjà. Hypothèse (non vérifiée) : il manque du contexte de course (safety car, arrêts des concurrents, ticket #19) et le cumul des probabilités à 70 %.
+- **XGBoost est retenu** (décision d'équipe du 1er décembre), pour trois raisons : il bat la règle des pneus et la random forest de façon modérée, il n'est pas distinguable de la logistique sur le classement par course, et il est le seul dont les probabilités sont bien calibrées, ce qui compte pour un dashboard qui affiche des probabilités.
+- **Seuil d'alerte du dashboard : 0,15** au lieu de 0,30 (PR `change-alert-threshold-015`, validée par l'équipe). C'est un compromis : environ 4 arrêts sur 10 détectés avec 2 tours d'avance, pour environ 37 fausses alertes par course. 0,10 détecte plus (0,63) mais coûte 58 fausses alertes ; ce choix relève du produit.
 
 ## 4. Réserves
 
-- La configuration a été choisie sur les courses 5 à 10 après une douzaine de variantes. Les 20 courses ont été regardées : il n'y a plus de courses vierges, hormis Las Vegas (réservée à la démo).
-- Seuils d'alerte provisoires (0,15 pour les deux modèles) : pour une comparaison officielle, ils doivent être réglés sur l'entraînement de chaque pli.
-- Le cumul des probabilités jusqu'à 70 % n'est pas implémenté (règle à définir).
-- Les saisons 2023 à 2025 pourraient être ajoutées à l'entraînement, à comparer sur les mêmes courses 2026 (le backtest actuel n'a pas encore d'option pour cela).
+- Le choix de la configuration d'XGBoost (profondeur, arbres, colonnes) a été fait sur les courses 5 à 10 de 2026 avant l'ajout de 2023-2025. Rien n'a été réglé pour cette comparaison, mais le test sur 2026 n'est donc pas totalement vierge pour XGBoost.
+- Le tableau de comparaison couvre 21 courses de test, l'étude de seuil 15 : les chiffres exacts ne sont pas directement comparables.
+- Les performances absolues restent modestes (PR-AUC 0,154, lift 2,6). Les variables importantes sont celles de l'usure des pneus, déjà utilisées par la règle.
+- À confirmer avec la PR des métriques communes (même calcul pour les 4 modèles, mélangé et par course) avant de présenter des chiffres définitifs.
+- `threshold_study.py` n'est pas dans le dépôt : à faire relire avant tout ajout.
+
+## 5. Historique (v1, entraînement sur 2026 seul, 30 novembre)
+
+XGBoost faisait une PR-AUC de 0,213 (calcul du backtest d'équipe) contre 0,209 pour la règle des pneus : écart de +0,004, erreur type 0,035, devant sur 10 courses sur 16, donc indistinguable. Avec 2023-2025 dans l'entraînement, l'écart passe à environ +0,03 en moyenne par course. L'apport de données semble donc réel mais modéré.
