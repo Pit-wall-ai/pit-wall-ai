@@ -11,7 +11,7 @@ from pitwall.models.random_forest import (
     predict_random_forest,
 )
 from pitwall.models.run_random_forest import main as random_forest_main
-from pitwall.models.run_random_forest import model_name, run_random_forest
+from pitwall.models.run_random_forest import merge_extra_features, model_name, run_random_forest
 from pitwall.models.store import _load_pyfunc, load_model, predict
 from test_baseline import gold_season
 from test_logistic import dry_race
@@ -157,6 +157,50 @@ def test_extended_run_gets_its_own_name(tmp_path):
     summary = json.loads((run_dir / "summary.json").read_text())
     assert summary["model"] == "random_forest_extended_v1"
     assert len(summary["frozen_model"]["model_columns"]) == 29
+
+
+def test_extended_rivals_is_the_extended_set_plus_rival_stops():
+    assert set(feature_columns("extended_rivals")) == set(feature_columns("extended")) | {"rivals_stopped_2laps"}
+    assert model_name("extended_rivals") == "random_forest_extended_rivals_v1"
+
+
+def test_extra_features_are_merged_and_recorded(tmp_path):
+    gold = extended_columns(gold_season(n_races=8))
+    extra = gold[["session_key", "driver_number", "lap_number"]].assign(
+        rivals_stopped_2laps=(gold["lap_number"] % 3).astype(float))
+    path = tmp_path / "rival_stops.csv"
+    extra.to_csv(path, index=False)
+
+    merged, record = merge_extra_features(gold, path)
+    assert len(merged) == len(gold)
+    assert record["columns"] == ["rivals_stopped_2laps"] and len(record["sha256"]) == 64
+
+    run_dir = run_random_forest(merged, 2026, out_root=tmp_path / "runs", min_train_races=5,
+                                feature_set="extended_rivals", extra_features=record, **SMALL)
+    summary = json.loads((run_dir / "summary.json").read_text())
+    assert summary["model"] == "random_forest_extended_rivals_v1"
+    assert summary["params"]["extra_features"] == record
+    assert "rivals_stopped_2laps" in summary["params"]["features"]
+
+
+def test_extra_features_cannot_repeat_gold_columns_or_rows(tmp_path):
+    gold = gold_season(n_races=2)
+    keys = ["session_key", "driver_number", "lap_number"]
+    repeats = tmp_path / "repeats.csv"
+    gold[keys + ["stop_k1"]].to_csv(repeats, index=False)
+    with pytest.raises(ValueError, match="repeats Gold columns"):
+        merge_extra_features(gold, repeats)
+    doubled = tmp_path / "doubled.csv"
+    pd.concat([gold[keys]] * 2).assign(rivals_stopped_2laps=1.0).to_csv(doubled, index=False)
+    with pytest.raises(pd.errors.MergeError):
+        merge_extra_features(gold, doubled)
+
+
+def test_script_refuses_rival_set_without_the_column(tmp_path):
+    gold = tmp_path / "gold.csv"
+    extended_columns(gold_season(n_races=2)).to_csv(gold, index=False)
+    with pytest.raises(SystemExit):
+        random_forest_main(["2026", "--gold", str(gold), "--features", "extended_rivals"])
 
 
 def test_registered_loader_scores_with_the_saved_forest(tmp_path):

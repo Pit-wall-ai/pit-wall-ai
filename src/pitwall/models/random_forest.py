@@ -59,6 +59,13 @@ FEATURE_SETS = {
         "binary": EXTENDED_BINARY,
         "categorical": {"compound": COMPOUNDS, "track_status": TRACK_STATUSES},
     },
+    # The extended set plus rival stops (other cars that stopped during this car's last two laps).
+    # Not in Gold yet: built by pitwall.processing.rival_stops, merged by run_random_forest --extra-features.
+    "extended_rivals": {
+        "numeric": EXTENDED_NUMERIC + ["rivals_stopped_2laps"],
+        "binary": EXTENDED_BINARY,
+        "categorical": {"compound": COMPOUNDS, "track_status": TRACK_STATUSES},
+    },
 }
 
 # Rows whose text value is outside the fixed categories (wet tyres in the base set, missing or

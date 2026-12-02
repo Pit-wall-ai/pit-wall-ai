@@ -64,6 +64,19 @@ uv run --locked python -m pitwall.models.eval_xgboost \
 uv run --locked pytest tests/test_baseline.py tests/test_logistic.py tests/test_random_forest.py tests/test_xgboost_model.py -q
 ```
 
+## Random forest with rival stops (`extended_rivals`)
+
+`rivals_stopped_2laps` = number of other cars that stopped during this car's last two laps, on the clock (`pitwall.processing.rival_stops`). It is not in Gold yet: build it from the bronze `laps.json` files, then add it with `--extra-features`.
+
+```sh
+aws s3 sync s3://pitwall-ai-data/bronze/openf1/ data/bronze/openf1/ --exclude "*" --include "*/laps.json"
+uv run --locked python -m pitwall.processing.rival_stops --bronze data/bronze/openf1 --out data/extra/rival_stops.csv
+uv run --locked python -m pitwall.models.run_random_forest 2026 --features extended_rivals \
+  --extra-features data/extra/rival_stops.csv --min-samples-leaf 120 --min-train-races 0 --seed 0
+```
+
+The model is named `random_forest_extended_rivals_v1` (run folder, S3 prefix and MLflow experiment). `summary.json` records the extra file's path, sha256 and columns under `params.extra_features`. The feature and the 120 laps per leaf were chosen on the 2025 season (training 2023-2024), then checked once on 2026. Not deployable yet: the replay and the dashboard do not compute `rivals_stopped_2laps`.
+
 ## Record the same run in MLflow
 
 Add `--mlflow` to any of the runner commands. The client talks to the public MLflow site. Set these in the shell, not in a committed file:
