@@ -111,7 +111,7 @@ docker compose up -d
 uv run --locked streamlit run app/dashboard.py
 ```
 
-Open [the dashboard](http://localhost:8501). It starts with simulated predictions and accepts a CSV that follows the [prediction contract](docs/dashboard_prediction_contract.md).
+Open [the dashboard](http://localhost:8501). It starts with simulated predictions. Choose a lap or playback speed in the header, then press **Replay**.
 
 ### Replay with a registered model
 
@@ -122,7 +122,7 @@ Set `PITWALL_MODEL_URI` to an existing registry version such as `models:/random_
 PITWALL_MODEL_URI=models:/random_forest_v1/1 uv run --locked uvicorn pitwall.api:app --port 8000
 ```
 
-In another terminal, launch the Dashboard and select **Use model predictions** in **Replay settings**.
+In another terminal, launch the Dashboard. It automatically requests model predictions for the session selected (default session Las Vegas `11420`) when the API URL is set.
 
 ```bash
 PITWALL_PREDICTION_URL=http://127.0.0.1:8000 \
@@ -132,8 +132,9 @@ uv run --locked streamlit run app/dashboard.py
 
 Optionally set `PITWALL_SILVER_CSV` to the matching local Silver CSV for observed pit stops. With
 `PITWALL_S3_BUCKET` and no local Gold override, the Dashboard reads Gold and its matching Silver
-snapshot from S3. Set `PITWALL_REPLAY_SEASON` to select the season (default `2026`). The score
-becomes available once the earlier laps needed to evaluate completed alert windows have been viewed.
+snapshot from S3. The default data season is `2026`. Select the first lap and press **Replay** to
+collect predictions in order and see the cumulative replay score. Set **Seconds per lap** next
+to **Replay** to change the playback interval.
 
 - `POST /predict` accepts a session, lap and one or more drivers with Gold features. Invalid input returns `422`. Red-flag rows return a null probability.
 - `GET /health` returns `200` with the loaded model name and version, or `503` when the model is unavailable.
@@ -158,7 +159,7 @@ pit-wall/
 │   ├── processing/        # Silver and Gold transforms, validation, and S3 publishing
 │   ├── models/            # Walk-forward backtesting and model evaluation
 │   ├── replay/            # Lap-by-lap race simulator
-│   └── dashboard/         # Dashboard rendering and prediction CSV handling
+│   └── dashboard/         # Dashboard rendering and prediction replay
 ├── tests/                 # Unit tests and batch/streaming parity tests
 ├── docker-compose.yml     # Service orchestration
 ├── pyproject.toml         # Project dependencies

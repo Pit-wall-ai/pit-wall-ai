@@ -1,11 +1,15 @@
 """HTML rendering for the dashboard panels."""
 
+from base64 import b64encode
 from html import escape
+from pathlib import Path
 
 import pandas as pd
 
 from .predictions import ALERT_THRESHOLD
 from .drivers_data import DRIVER_NAMES, DRIVER_HEADSHOTS, DRIVER_TEAMS, DRIVER_TEAMS_COLOURS
+
+LOGO_JPEG = b64encode(Path(__file__).with_name("pitwall_logo.jpeg").read_bytes()).decode("ascii")
 
 TYRE_CODES = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 
@@ -57,16 +61,20 @@ def render_driver_cell(driver_number: int) -> str:
     )
 
 
-def render_header(race: str, lap: int | None, total: int | None) -> str:
-    lap_label = f" · Lap {lap}" if lap is not None else ""
-    next_to_lap = f" / {total}" if total is not None else ""
+def render_header() -> str:
     return f"""
       <header class="pit-header">
-        <div class="pit-brand"><h1>PIT WALL</h1><span>Pit stop predictions</span></div>
-        <div class="pit-context"><span class="pit-pill">Replay</span>
-          <span class="pit-stage">{escape(race)}{lap_label}{next_to_lap}</span></div>
+        <div class="pit-brand">
+          <h1><img class="pit-logo" src="data:image/jpeg;base64,{LOGO_JPEG}" alt="Pit Wall"></h1>
+          <span>Pit stop predictions</span>
+        </div>
       </header>
     """
+
+
+def render_lap(lap: int, total: int | None) -> str:
+    total_label = f' / <span class="pit-lap-total">{total}</span>' if total is not None else ""
+    return f'<span class="pit-stage">Lap <strong class="pit-lap-current">{lap}</strong>{total_label}</span>'
 
 
 def render_score(score: tuple[int, int, int, int] | None) -> str:
