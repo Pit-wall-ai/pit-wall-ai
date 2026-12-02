@@ -22,7 +22,8 @@ KEYS = ["session_key", "driver_number", "lap_number"]
 DRIVER = ["session_key", "driver_number"]
 
 # Race kept aside: the model never sees it during training (Las Vegas 2026).
-INFERENCE_SESSIONS = [11420]
+# Qatar 2026 also excluded (post Las Vegas + special rule )
+INFERENCE_SESSIONS = [11420, 11428]
 
 # Columns the model is allowed to read (no identifiers, no season, no labels).
 FEATURES = [

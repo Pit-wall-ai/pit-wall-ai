@@ -13,6 +13,7 @@ from pitwall.models.random_forest import (
 from pitwall.models.run_random_forest import main as random_forest_main
 from pitwall.models.run_random_forest import model_name, run_random_forest
 from pitwall.models.store import _load_pyfunc, load_model, predict
+from pitwall.processing.features import INFERENCE_SESSIONS
 from test_baseline import gold_season
 from test_logistic import dry_race
 
@@ -135,16 +136,16 @@ def test_run_writes_the_shared_folder_and_a_loadable_forest(tmp_path):
     assert summary["params"]["feature_set"] == "base"
     assert set(summary["params"]["features"]) == set(feature_columns("base"))
     assert summary["params"]["min_samples_leaf"] == 30 and summary["params"]["class_weight"] is None
-    assert 11420 not in set(predictions["session_key"])
+    assert set(INFERENCE_SESSIONS).isdisjoint(predictions["session_key"])
     assert summary["pooled"]["pr_auc"] > summary["pooled"]["positive_rate"]
 
     frozen = summary["frozen_model"]
-    assert 11420 not in frozen["trained_on_sessions"]
+    assert set(INFERENCE_SESSIONS).isdisjoint(frozen["trained_on_sessions"])
     importance = frozen["importance"]
     assert set(importance["measured_on_sessions"]).isdisjoint(importance["trained_on_sessions"])
     assert {row["feature"] for row in importance["table"]} == set(feature_columns("base"))
 
-    training = gold[gold["session_key"] != 11420]
+    training = gold[~gold["session_key"].isin(INFERENCE_SESSIONS)]
     sample = training.head(5)
     expected = predict_random_forest(fit_random_forest(training, **SMALL), sample)
     np.testing.assert_allclose(predict(load_model(run_dir), sample), expected, **SAME)

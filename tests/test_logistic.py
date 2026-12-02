@@ -10,6 +10,8 @@ from pitwall.models.logistic import (
 from pitwall.models.run_logistic import run_logistic
 from pitwall.models.store import load_model, predict
 from test_baseline import gold_season
+from pitwall.processing.features import INFERENCE_SESSIONS
+
 
 
 def dry_race(n_laps=20, pit_lap=10, session=1):
@@ -97,7 +99,7 @@ def test_run_records_predictions_and_beats_chance_on_synthetic_data(tmp_path):
     assert summary["artifact"] == "model.joblib"
     assert not (run_dir / "coefficients.csv").exists()
     assert coeffs["feature"].str.contains("total_tyre_age").any()
-    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11420])]
+    training = gold[~gold["session_key"].isin(INFERENCE_SESSIONS)]
     sample = training.head(3)
     np.testing.assert_allclose(
         predict(load_model(run_dir), sample), predict_logistic(fit_logistic(training), sample),

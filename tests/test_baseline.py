@@ -25,10 +25,10 @@ def cells(*groups):
     return pd.DataFrame(rows)
 
 
-def gold_season(n_races=8, holdout=11420):
+def gold_season(n_races=8, holdout=[11420, 11428]):
     """Gold-like rows: 6 drivers, 20 laps, one stop from MEDIUM to HARD at a driver-specific lap."""
     rows = []
-    sessions = [1000 + i for i in range(n_races)] + [holdout]
+    sessions = [1000 + i for i in range(n_races)] + holdout
     for race, session in enumerate(sessions):
         for driver in range(1, 7):
             pit_lap = 7 + (driver + race) % 6
@@ -131,11 +131,11 @@ def test_run_records_predictions_metrics_and_frozen_table(tmp_path):
     assert pooled["positive_rate"] == pytest.approx(scored["stop_k2"].mean())
     assert pooled["pr_auc_lift"] == pytest.approx(pooled["pr_auc"] / pooled["positive_rate"])
     assert pooled["pr_auc"] > pooled["positive_rate"]          # tyre age carries signal here
-    assert summary["params"]["holdout_sessions"] == [11420]
+    assert summary["params"]["holdout_sessions"] == [11420, 11428]
     assert summary["artifact"] == "model.joblib"
     assert not (run_dir / "model_table.csv").exists()
     assert set(table["compound"]) == {"HARD", "MEDIUM"}
-    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11420])]
+    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11420, 11428])]
     sample = training.head(3)
     np.testing.assert_allclose(
         predict(load_model(run_dir), sample), predict_tyre_hazard(fit_tyre_hazard(training), sample),
@@ -158,6 +158,6 @@ def test_exported_scores_match_backtest_with_the_same_races_and_threshold(tmp_pa
 
     direct_metrics = run_backtest(
         gold, {"baseline_tyre": tyre_baseline}, target_season=2026,
-        min_train_races=5, holdout_sessions={11420}, threshold=threshold, output_csv=None,
+        min_train_races=5, holdout_sessions={11420, 11428}, threshold=threshold, output_csv=None,
     ).rename(columns={"brier_score": "brier"})
     pd.testing.assert_frame_equal(exported_metrics[direct_metrics.columns].round(4), direct_metrics)
