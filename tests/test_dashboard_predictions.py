@@ -9,94 +9,128 @@ import pytest
 from pitwall.dashboard.predictions import (
     COLUMNS,
     CONTEXT_COLUMNS,
-    read_predictions,
+    prediction_frame,
     score_at_lap,
     simulated_predictions,
 )
 from pitwall.dashboard import model_replay
 
 
-CSV = b"""session_key,driver_number,lap_number,probability,stop_k2
-11291,16,30,0.42,0
-11291,44,30,,1
-11291,16,31,0.55,0
-11234,16,1,1,1
-"""
+def prediction(driver_number, lap_number, probability=None, **context):
+    return {
+        "session_key": 11291, "driver_number": driver_number,
+        "lap_number": lap_number, "probability": probability, **context,
+    }
 
 
-def test_mock_and_csv_share_the_prediction_contract():
+def test_simulated_and_model_predictions_share_the_contract():
     mock = simulated_predictions()
-    imported = read_predictions(CSV)
-    assert list(imported.columns) == list(mock.columns) == [*COLUMNS, *CONTEXT_COLUMNS]
+    model = prediction_frame([
+        prediction(16, 30, 0.42, stop_k2=0),
+        prediction(44, 30, stop_k2=1),
+        prediction(16, 31, 0.55),
+    ])
+    assert list(model.columns) == list(mock.columns) == [*COLUMNS, *CONTEXT_COLUMNS]
     assert mock.groupby("lap_number").size().tolist() == [20] * 57
     stint_laps = mock.set_index(["driver_number", "lap_number"])["lap_number_stint"]
     assert stint_laps.loc[(19, 21)] == 21
     assert stint_laps.loc[(7, 11)] == 1
-    assert imported["probability"].tolist() == [0.42, pd.NA, 0.55, 1.0]
-    assert imported["is_pit_lap"].isna().all()
+    assert model["probability"].tolist() == [0.42, pd.NA, 0.55]
+    assert model["is_pit_lap"].isna().all()
 
 
-def test_prediction_csv_accepts_gold_context_and_preserves_explicit_values():
-    imported = read_predictions(b"""session_key,driver_number,lap_number,probability,lap_number_stint,total_laps,total_tyre_age,laps_remaining,stop_k2
-11420,16,30,0.42,10,,15,20,0
-11420,44,30,0.18,,50,12,18,1
-11420,44,50,0.20,,,,0,
-""")
-    assert imported["lap_number_stint"].tolist() == [10, pd.NA, pd.NA]
-    assert imported["total_laps"].tolist() == [50, 50, 50]
-    assert imported["probability"].tolist() == [0.42, 0.18, 0.20]
-    assert imported["is_pit_lap"].isna().all()
+def test_prediction_frame_derives_total_laps_and_preserves_explicit_values():
+    frame = prediction_frame([
+        prediction(16, 30, 0.42, lap_number_stint=10, laps_remaining=20),
+        prediction(44, 30, 0.18, total_laps=50, laps_remaining=18),
+        prediction(44, 50, 0.20, laps_remaining=0),
+    ])
+    assert frame["lap_number_stint"].tolist() == [10, pd.NA, pd.NA]
+    assert frame["total_laps"].tolist() == [50, 50, 50]
+    assert frame["probability"].tolist() == [0.42, 0.18, 0.20]
 
 
 @pytest.mark.parametrize(
-    "csv",
+    "records",
     [
-        b"session_key,driver_number,lap_number,stop_k2\n11291,16,30,1\n",
-        b"session_key,driver_number,lap_number,probability\n11291,16,30\n",
-        b"session_key,driver_number,lap_number,probability\n11291,16,30,1.1\n",
-        b"session_key,driver_number,lap_number,probability\n11291,16,30,NaN\n",
-        b"session_key,driver_number,lap_number,probability,lap_number_stint\n11291,16,30,0.42,0\n",
-        b"session_key,driver_number,lap_number,probability\n11291,16,30,0.42\n11291,16,30,0.24\n",
+        [{"session_key": 11291, "driver_number": 16, "lap_number": 30}],
+        [],
+        [prediction(16, 30, 1.1)],
+        [prediction(16, 30, float("nan"))],
+        [prediction(16, 30, 0.42, lap_number_stint=0)],
+        [prediction(16, 30, 0.42), prediction(16, 30, 0.24)],
     ],
 )
-def test_invalid_csv_is_rejected(csv):
+def test_invalid_prediction_records_are_rejected(records):
     with pytest.raises(ValueError):
-        read_predictions(csv)
+        prediction_frame(records)
 
 
-def test_dashboard_displays_mock_then_uses_same_ui_for_import(monkeypatch):
-    st = pytest.importorskip("streamlit")
+def test_dashboard_displays_the_simulated_replay(monkeypatch):
+    pytest.importorskip("streamlit")
     from streamlit.testing.v1 import AppTest
 
+    monkeypatch.delenv("PITWALL_PREDICTION_URL", raising=False)
     app = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
     dashboard = AppTest.from_file(str(app)).run()
     assert not dashboard.exception
-    assert [node.proto.popover.label for node in dashboard.get("popover")] == [
-        "Import CSV", "Replay settings",
-    ]
-    assert dashboard.selectbox[1].value == 21
+    assert not dashboard.get("popover")
+    assert not dashboard.get("file_uploader")
+    assert [select.label for select in dashboard.selectbox] == ["Session", "Lap", "Seconds per lap"]
+    assert [button.label for button in dashboard.button] == ["Pause"]
+    assert dashboard.selectbox[1].value == 1
     panels = [element.proto.body for element in dashboard.get("html")]
-    assert any("Lusail · Lap 21 / 57" in panel for panel in panels)
+    assert any('Lap <strong class="pit-lap-current">1</strong> / <span class="pit-lap-total">57</span>' in panel for panel in panels)
     assert any("Simulated data" in panel for panel in panels)
-    table = next(panel for panel in panels if "<tbody>" in panel)
+    dashboard.selectbox[1].set_value(21).run()
+    table = next(element.proto.body for element in dashboard.get("html") if "<tbody>" in element.proto.body)
     assert table.count("<td class=\"pit-id\">") == 20
     assert "Alert threshold 15%" in table
     assert table.count('class="pit-active"') == 6
     dashboard.selectbox[1].set_value(31).run()
     assert not dashboard.exception
-    assert any("Lusail · Lap 31 / 57" in element.proto.body for element in dashboard.get("html"))
+    assert any('class="pit-lap-current">31</strong>' in element.proto.body for element in dashboard.get("html"))
 
-    uploaded = SimpleNamespace(name="predictions.csv", getvalue=lambda: CSV)
-    monkeypatch.setattr(st, "file_uploader", lambda *args, **kwargs: uploaded)
-    dashboard.run()
+
+def test_replay_can_change_interval_pause_and_restart(monkeypatch):
+    st = pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    intervals = []
+    fragment = st.fragment
+
+    def observe_timer(*, run_every):
+        if run_every is not None:
+            intervals.append(run_every)
+        return fragment(run_every=run_every)
+
+    monkeypatch.setattr(st, "fragment", observe_timer)
+    monkeypatch.delenv("PITWALL_PREDICTION_URL", raising=False)
+    app = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
+    dashboard = AppTest.from_file(str(app)).run()
+    assert dashboard.selectbox(key="replay_interval").value == 1
+    assert dashboard.button(key="pit-playback").label == "Pause"
+    assert dashboard.selectbox[1].value == 1
+    assert intervals == [1]
+
+    dashboard.selectbox(key="replay_interval").set_value(5).run()
+    assert dashboard.selectbox[1].value == 1
+    assert intervals == [1, 5]
+
+    dashboard.button(key="pit-playback").click().run()
+    assert dashboard.button(key="pit-playback").label == "Replay"
+    assert intervals == [1, 5]
+
+    dashboard.button(key="pit-playback").click().run()
+    dashboard.selectbox[1].set_value(57).run()
+    assert dashboard.button(key="pit-playback").label == "Replay"
+    assert dashboard.selectbox[1].value == 57
+
+    dashboard.button(key="pit-playback").click().run()
+    assert dashboard.selectbox[1].value == 1
+    assert dashboard.button(key="pit-playback").label == "Pause"
+    assert intervals == [1, 5, 5, 5]
     assert not dashboard.exception
-    dashboard.selectbox[0].set_value(11291).run()
-    panels = [element.proto.body for element in dashboard.get("html")]
-    assert any("Source · predictions.csv" in panel for panel in panels)
-    assert any("42%" in panel and "Unavailable" in panel for panel in panels)
-    assert any("Observed pit stops are required" in panel for panel in panels)
-    dashboard.selectbox[1].set_value(31).run()
-    assert any("55%" in element.proto.body for element in dashboard.get("html"))
 
 
 def gold_lap_rows():
@@ -134,14 +168,15 @@ def test_model_replay_loads_silver_from_the_gold_manifest(monkeypatch):
     assert rows["is_pit_lap"].tolist() == [True, pd.NA, pd.NA]
 
 
-def test_dashboard_displays_predictions_and_version_from_fastapi(tmp_path, monkeypatch):
+def test_dashboard_automatically_predicts_for_las_vegas(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from streamlit.testing.v1 import AppTest
 
     from pitwall import api
 
     gold_path = tmp_path / "gold.csv"
-    gold_lap_rows().to_csv(gold_path, index=False)
+    gold = gold_lap_rows()
+    pd.concat([gold.assign(session_key=11234), gold], ignore_index=True).to_csv(gold_path, index=False)
     monkeypatch.setenv("PITWALL_GOLD_CSV", str(gold_path))
     monkeypatch.setenv("PITWALL_PREDICTION_URL", "http://prediction-api:8000")
     monkeypatch.setenv("PITWALL_MODEL_URI", "models:/random_forest_v1@champion")
@@ -150,29 +185,63 @@ def test_dashboard_displays_predictions_and_version_from_fastapi(tmp_path, monke
     app_path = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
 
     with TestClient(api.app) as client:
-        monkeypatch.setattr(model_replay.httpx, "post", lambda url, json, timeout: client.post(url, json=json))
+        def post(url, json, timeout):
+            assert (json["session_key"], json["lap_number"]) == (11420, 1)
+            return client.post(url, json=json)
+
+        monkeypatch.setattr(model_replay.httpx, "post", post)
         dashboard = AppTest.from_file(str(app_path)).run()
-        dashboard.checkbox[0].check().run()
         assert not dashboard.exception
+        assert not dashboard.checkbox
+        assert [select.label for select in dashboard.selectbox] == ["Session", "Lap", "Seconds per lap"]
         panels = [node.proto.body for node in dashboard.get("html")]
+        assert any('class="pit-lap-total">50</span>' in panel for panel in panels)
         assert any("42%" in panel for panel in panels)
         assert any("random_forest_v1 · version 7" in panel for panel in panels)
 
+        session = dashboard.selectbox(key="pit-session")
+        assert session.options == ["Las Vegas", "Session 11234"]
+        session.set_value(11234).run()
+        assert not dashboard.exception
+        assert not dashboard.button
+        assert dashboard.info[0].value == "Predictions are currently available for Las Vegas."
+
+        dashboard.selectbox(key="pit-session").set_value(11420).run()
+        assert not dashboard.exception
+        assert dashboard.selectbox[1].value == 1
+        assert dashboard.button(key="pit-playback").label == "Pause"
+
+
+def test_dashboard_reports_when_las_vegas_is_missing(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    gold_path = tmp_path / "gold.csv"
+    gold_lap_rows().assign(session_key=11234).to_csv(gold_path, index=False)
+    monkeypatch.setenv("PITWALL_GOLD_CSV", str(gold_path))
+    monkeypatch.setenv("PITWALL_PREDICTION_URL", "http://prediction-api:8000")
+    app_path = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
+
+    dashboard = AppTest.from_file(str(app_path)).run()
+
+    assert not dashboard.exception
+    assert "No Gold data for Las Vegas (session 11420)" in dashboard.error[0].value
+    assert not dashboard.button
+
 
 def test_score_only_counts_completed_alert_windows_and_known_outcomes():
-    predictions = read_predictions(b"""session_key,driver_number,lap_number,probability,is_pit_lap
-11291,16,30,0.15,False
-11291,16,31,,False
-11291,16,32,,True
-11291,44,30,0.15,False
-11291,44,31,,False
-11291,44,32,,False
-11291,55,30,0.15,False
-11291,55,32,,False
-11291,66,30,0.149,False
-11291,66,31,,False
-11291,66,32,,False
-""")
+    predictions = prediction_frame([
+        prediction(16, 30, 0.15, is_pit_lap=False),
+        prediction(16, 31, is_pit_lap=False),
+        prediction(16, 32, is_pit_lap=True),
+        prediction(44, 30, 0.15, is_pit_lap=False),
+        prediction(44, 31, is_pit_lap=False),
+        prediction(44, 32, is_pit_lap=False),
+        prediction(55, 30, 0.15, is_pit_lap=False),
+        prediction(55, 32, is_pit_lap=False),
+        prediction(66, 30, 0.149, is_pit_lap=False),
+        prediction(66, 31, is_pit_lap=False),
+        prediction(66, 32, is_pit_lap=False),
+    ])
     assert score_at_lap(predictions, 31) == (0, 0, 0, 0)
     assert score_at_lap(predictions, 32) == (1, 1, 1, 2)
-    assert score_at_lap(read_predictions(CSV), 31) is None
+    assert score_at_lap(prediction_frame([prediction(16, 30, 0.42)]), 32) is None

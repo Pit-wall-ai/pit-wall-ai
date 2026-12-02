@@ -1,7 +1,5 @@
-"""Shared CSV input contract for the dashboard's simulated and model predictions."""
+"""Shared data contract for the dashboard's simulated and model predictions."""
 
-import csv
-import io
 from collections.abc import Iterable, Mapping
 
 import pandas as pd
@@ -12,6 +10,7 @@ COLUMNS = [*KEYS, "probability"]
 CONTEXT_COLUMNS = ["driver_name", "position", "compound", "lap_number_stint", "race_name", "total_laps", "is_pit_lap"]
 ALERT_THRESHOLD = 0.15
 HORIZON = 2
+REPLAY_RACE = "Las Vegas"
 
 
 def optional_int(record, column, minimum, index):
@@ -80,31 +79,11 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
         row["is_pit_lap"] = optional_stop(record, index)
         rows.append(row)
     if not rows:
-        raise ValueError("The file contains no predictions.")
+        raise ValueError("No predictions are available.")
     return pd.DataFrame(rows, columns=[*COLUMNS, *CONTEXT_COLUMNS]).astype({
         "probability": "Float64", "position": "Int64", "lap_number_stint": "Int64",
         "total_laps": "Int64", "is_pit_lap": "boolean",
     })
-
-
-def read_predictions(content: bytes) -> pd.DataFrame:
-    """Read a UTF-8 CSV without treating labels or extra fields as predictions."""
-    try:
-        reader = csv.reader(io.StringIO(content.decode("utf-8-sig"), newline=""), strict=True)
-        columns = next(reader, [])
-        if len(columns) != len(set(columns)) or not set(COLUMNS).issubset(columns):
-            raise ValueError("The CSV header must have unique names and include " + ", ".join(COLUMNS) + ".")
-
-        records = []
-        for row in reader:
-            if not row:
-                continue
-            if len(row) != len(columns):
-                raise ValueError(f"CSV line {reader.line_num} has the wrong number of columns.")
-            records.append(dict(zip(columns, row)))
-    except (UnicodeDecodeError, csv.Error) as error:
-        raise ValueError("The file must be valid UTF-8 CSV.") from error
-    return prediction_frame(records)
 
 
 def score_at_lap(predictions: pd.DataFrame, lap: int) -> tuple[int, int, int, int] | None:
@@ -130,7 +109,7 @@ def score_at_lap(predictions: pd.DataFrame, lap: int) -> tuple[int, int, int, in
     return len(detected), len(stops), false_alerts, judged
 
 
-# Checkpoint values for the simulated Lusail grid at lap 21.
+# Checkpoint values for the simulated grid at lap 21.
 DEMO_GRID = [
     (7, "L. Ferrand", "HARD", 11, 2), (23, "K. Osei", "HARD", 9, 1),
     (12, "T. Lindqvist", "MEDIUM", 21, 37), (42, "R. Alvarez", "SOFT", 6, 2),
@@ -174,7 +153,7 @@ def simulated_predictions() -> pd.DataFrame:
                 "position": position,
                 "compound": fitted,
                 "lap_number_stint": lap - last_stop,
-                "race_name": "Lusail",
+                "race_name": REPLAY_RACE,
                 "total_laps": 57,
                 "is_pit_lap": lap in driver_stops,
             })

@@ -1,1 +1,1 @@
-"""Dashboard rendering and prediction CSV handling."""
+"""Dashboard rendering and prediction replay."""
