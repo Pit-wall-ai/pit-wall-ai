@@ -87,23 +87,25 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
 
 
 def score_at_lap(predictions: pd.DataFrame, lap: int) -> tuple[int, int, int, int] | None:
-    """Score one session using completed alert windows and observed stop outcomes."""
-    history = predictions.loc[predictions["lap_number"].le(lap)]
+    """Score one session using confirmed stop detections and completed alert windows."""
+    history = predictions.query("lap_number <= @lap")
     outcomes = history.set_index(["driver_number", "lap_number"])["is_pit_lap"].dropna().to_dict()
     if not outcomes:
         return None
     stops = {key for key, stopped in outcomes.items() if stopped}
-    eligible = history.loc[history["lap_number"].le(lap - HORIZON) & history["probability"].ge(ALERT_THRESHOLD)]
+
+    # Check all alerts up to lap - 1: a stop in {N+1, N+2} can already be confirmed at `lap`,
+    # whereas a false alert can only be declared once the full HORIZON window has elapsed.
+    alerts = history.loc[history["lap_number"].lt(lap) & history["probability"].ge(ALERT_THRESHOLD)]
     detected = set()
     false_alerts = judged = 0
-    for alert in eligible.itertuples(index=False):
+    for alert in alerts.itertuples(index=False):
         window = {(alert.driver_number, alert.lap_number + offset) for offset in range(1, HORIZON + 1)}
         matching = window & stops
         if matching:
             detected.update(matching)
             judged += 1
-        # A missing lap leaves an alert unresolved unless a stop is already confirmed.
-        elif window.issubset(outcomes):
+        elif alert.lap_number <= lap - HORIZON and window.issubset(outcomes):
             false_alerts += 1
             judged += 1
     return len(detected), len(stops), false_alerts, judged
