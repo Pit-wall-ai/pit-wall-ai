@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pitwall.models.backtest import evaluate_race_predictions, iter_walk_forward, run_backtest
+from pitwall.models.backtest import _label_horizon, evaluate_race_predictions, iter_walk_forward, run_backtest
 
 
 def _make_synthetic_gold_df() -> pd.DataFrame:
@@ -182,21 +182,37 @@ def _one_car_stopping_on_lap_10():
     )
 
 
-@pytest.mark.parametrize("target_col", ["stop_k1", "stop_k2", "stop_k3"])
-def test_alert_3_laps_before_a_stop_is_a_catch_not_a_false_alarm(target_col):
-    """An alert on lap 7 for a stop on lap 10 is inside the 3-lap detection window: a catch only, whatever k."""
+@pytest.mark.parametrize(
+    "target_col, caught, false_alarms", [("stop_k1", 0, 1), ("stop_k2", 0, 1), ("stop_k3", 1, 0)]
+)
+def test_alert_3_laps_before_a_stop_is_judged_by_the_label(target_col, caught, false_alarms):
+    """An alert on lap 7 for a stop on lap 10 catches it only when the label looks 3 laps ahead (k = 3).
+    At k = 1 or 2, lap 7 is labelled 0: the alert is a false alarm only, not also a catch."""
     df = _one_car_stopping_on_lap_10()
     probs = np.full(10, 0.05)
     probs[6] = 0.90  # lap 7 only
 
     metrics = evaluate_race_predictions(df, probs, target_col=target_col, threshold=0.40)
 
+    assert metrics["detected_stops"] == caught
+    assert metrics["false_alarms"] == false_alarms
+
+
+@pytest.mark.parametrize("target_col, lap", [("stop_k1", 9), ("stop_k2", 8), ("stop_k3", 7)])
+def test_alert_k_laps_before_a_stop_is_a_catch(target_col, lap):
+    """An alert exactly k laps before the stop (the earliest lap labelled 1) catches it, k laps ahead."""
+    df = _one_car_stopping_on_lap_10()
+    probs = np.full(10, 0.05)
+    probs[lap - 1] = 0.90
+
+    metrics = evaluate_race_predictions(df, probs, target_col=target_col, threshold=0.40)
+
     assert metrics["detected_stops"] == 1
-    assert metrics["mean_lead_laps"] == 3.0
+    assert metrics["mean_lead_laps"] == 10 - lap
     assert metrics["false_alarms"] == 0
 
 
-def test_alert_before_the_detection_window_is_still_a_false_alarm():
+def test_alert_long_before_a_stop_is_a_false_alarm():
     """Alerts on laps 5-6 (4-5 laps before the stop) catch nothing and count as one false-alarm episode."""
     df = _one_car_stopping_on_lap_10()
     probs = np.full(10, 0.05)
@@ -208,8 +224,9 @@ def test_alert_before_the_detection_window_is_still_a_false_alarm():
     assert metrics["false_alarms"] == 1
 
 
-def test_alert_streak_crossing_into_the_detection_window():
-    """Laps 5-8 alerted: laps 5-6 are one false-alarm episode, laps 7-8 catch the stop (lead 3 laps)."""
+def test_alert_streak_crossing_into_the_label_horizon():
+    """At k = 2, laps 5-8 alerted: laps 5-7 (labelled 0) are one false-alarm episode,
+    lap 8 (labelled 1) catches the stop, 2 laps ahead."""
     df = _one_car_stopping_on_lap_10()
     probs = np.full(10, 0.05)
     probs[[4, 5, 6, 7]] = 0.90  # laps 5 to 8
@@ -217,8 +234,19 @@ def test_alert_streak_crossing_into_the_detection_window():
     metrics = evaluate_race_predictions(df, probs, target_col="stop_k2", threshold=0.40)
 
     assert metrics["detected_stops"] == 1
-    assert metrics["mean_lead_laps"] == 3.0
+    assert metrics["mean_lead_laps"] == 2.0
     assert metrics["false_alarms"] == 1
+
+
+@pytest.mark.parametrize("target_col, laps", [("stop_k1", 1), ("stop_k2", 2), ("stop_k3", 3)])
+def test_label_horizon_is_read_from_the_label_name(target_col, laps):
+    assert _label_horizon(target_col) == laps
+
+
+@pytest.mark.parametrize("target_col", ["stop", "stop_k", "stop_kx", "pit_k2"])
+def test_label_horizon_refuses_other_label_names(target_col):
+    with pytest.raises(ValueError):
+        _label_horizon(target_col)
 
 
 def test_run_backtest_baseline_comparison_and_csv_export(tmp_path):
