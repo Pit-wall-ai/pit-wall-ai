@@ -10,7 +10,7 @@ COLUMNS = [*KEYS, "probability"]
 CONTEXT_COLUMNS = ["driver_name", "position", "compound", "lap_number_stint", "race_name", "total_laps", "is_pit_lap"]
 ALERT_THRESHOLD = 0.15
 HORIZON = 2
-REPLAY_RACE = "Las Vegas"
+REPLAY_RACE = "Qatar"
 
 
 def optional_int(record, column, minimum, index):

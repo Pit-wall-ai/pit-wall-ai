@@ -122,7 +122,7 @@ Set `PITWALL_MODEL_URI` to an existing registry version such as `models:/random_
 PITWALL_MODEL_URI=models:/random_forest_v1/1 uv run --locked uvicorn pitwall.api:app --port 8000
 ```
 
-In another terminal, launch the Dashboard. It automatically requests model predictions for the session selected (default session Las Vegas `11420`) when the API URL is set.
+In another terminal, launch the Dashboard. It automatically requests model predictions for the session selected (default session Qatar 2026 `11428`) when the API URL is set.
 
 ```bash
 PITWALL_PREDICTION_URL=http://127.0.0.1:8000 \

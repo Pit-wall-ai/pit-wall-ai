@@ -5,7 +5,7 @@ Cette version remplace celle du 30 novembre (entraînement sur 2026 seul), conse
 
 ## 1. Méthode
 
-- **Données** : saisons 2023, 2024, 2025 (entraînement) puis walk-forward sur 2026 : chaque course 2026 est testée avec un modèle entraîné sur 2023-2025 et les courses 2026 déjà courues. Las Vegas est exclue (réservée à la démo).
+- **Données** : saisons 2023, 2024, 2025 (entraînement) puis walk-forward sur 2026 : chaque course 2026 est testée avec un modèle entraîné sur 2023-2025 et les courses 2026 déjà courues. Qatar est exclue (réservée à la démo).
 - **Métriques** : PR-AUC (un modèle au hasard fait environ 0,06, car 6 % des tours précèdent un arrêt), Brier skill (calibration), et au niveau de l'arrêt : rappel, tours d'avance, fausses alertes. Les tours sous safety car / VSC ne sont pas notés.
 - **Deux façons de calculer la PR-AUC, à ne pas mélanger** : *mélangée* (toutes les courses ensemble) et *par course* (moyenne des courses). Elles ne donnent pas le même classement (voir §2).
 - **Modèle** : XGBoost, `max_depth=2`, 150 arbres, `min_child_weight=20`, pondération des positifs, calibration de Platt sur les 3 dernières courses d'entraînement, 29 colonnes. Hyperparamètres inchangés depuis la v1.

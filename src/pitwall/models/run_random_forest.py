@@ -11,7 +11,7 @@ Usage:
 
 Writes the same four files as the tyre baseline, the logistic model and XGBoost:
 predictions.csv, metrics_per_race.csv, summary.json and model.joblib, a forest fitted on every
-training race (Las Vegas held out). summary.json also holds, under frozen_model, the permutation
+training race (Qatar held out). summary.json also holds, under frozen_model, the permutation
 importance measured on the season's last IMPORTANCE_RACES races by a forest trained only on the
 races before them. Descriptive only: choosing inputs from it would tune on test races.
 

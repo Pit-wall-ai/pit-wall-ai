@@ -141,8 +141,8 @@ def gold_lap_rows():
         stint_number=1, total_tyre_age=1, laps_remaining=49, position=1,
     )
     return pd.DataFrame([{
-        "session_key": 11420, "lap_number": lap, "season": 2026,
-        **driver.model_dump(), "laps_remaining": 50 - lap,
+        "session_key": 11428, "lap_number": lap, "season": 2026,
+        **driver.model_dump(), "laps_remaining": 57 - lap,
     } for lap in (1, 2, 3)])
 
 
@@ -153,7 +153,7 @@ def test_model_replay_loads_silver_from_the_gold_manifest(monkeypatch):
     objects = {
         "gold/openf1/2026/latest.json": json.dumps(manifest),
         gold_key: gold_lap_rows().to_csv(index=False),
-        silver_key: "session_key,driver_number,lap_number,is_pit_lap\n11420,16,1,True\n",
+        silver_key: "session_key,driver_number,lap_number,is_pit_lap\n11428,16,1,True\n",
     }
     keys = []
 
@@ -168,7 +168,7 @@ def test_model_replay_loads_silver_from_the_gold_manifest(monkeypatch):
     assert rows["is_pit_lap"].tolist() == [True, pd.NA, pd.NA]
 
 
-def test_dashboard_automatically_predicts_for_las_vegas(tmp_path, monkeypatch):
+def test_dashboard_automatically_predicts_for_qatar(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from streamlit.testing.v1 import AppTest
 
@@ -186,7 +186,7 @@ def test_dashboard_automatically_predicts_for_las_vegas(tmp_path, monkeypatch):
 
     with TestClient(api.app) as client:
         def post(url, json, timeout):
-            assert (json["session_key"], json["lap_number"]) == (11420, 1)
+            assert (json["session_key"], json["lap_number"]) == (11428, 1)
             return client.post(url, json=json)
 
         monkeypatch.setattr(model_replay.httpx, "post", post)
@@ -195,24 +195,24 @@ def test_dashboard_automatically_predicts_for_las_vegas(tmp_path, monkeypatch):
         assert not dashboard.checkbox
         assert [select.label for select in dashboard.selectbox] == ["Session", "Lap", "Seconds per lap"]
         panels = [node.proto.body for node in dashboard.get("html")]
-        assert any('class="pit-lap-total">50</span>' in panel for panel in panels)
+        assert any('class="pit-lap-total">57</span>' in panel for panel in panels)
         assert any("42%" in panel for panel in panels)
         assert any("random_forest_v1 · version 7" in panel for panel in panels)
 
         session = dashboard.selectbox(key="pit-session")
-        assert session.options == ["Las Vegas", "Session 11234"]
+        assert session.options == ["Qatar", "Session 11234"]
         session.set_value(11234).run()
         assert not dashboard.exception
         assert not dashboard.button
-        assert dashboard.info[0].value == "Predictions are currently available for Las Vegas."
+        assert dashboard.info[0].value == "Predictions are currently available for Qatar."
 
-        dashboard.selectbox(key="pit-session").set_value(11420).run()
+        dashboard.selectbox(key="pit-session").set_value(11428).run()
         assert not dashboard.exception
         assert dashboard.selectbox[1].value == 1
         assert dashboard.button(key="pit-playback").label == "Pause"
 
 
-def test_dashboard_reports_when_las_vegas_is_missing(tmp_path, monkeypatch):
+def test_dashboard_reports_when_qatar_is_missing(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     gold_path = tmp_path / "gold.csv"
@@ -224,7 +224,7 @@ def test_dashboard_reports_when_las_vegas_is_missing(tmp_path, monkeypatch):
     dashboard = AppTest.from_file(str(app_path)).run()
 
     assert not dashboard.exception
-    assert "No Gold data for Las Vegas (session 11420)" in dashboard.error[0].value
+    assert "No Gold data for Qatar (session 11428)" in dashboard.error[0].value
     assert not dashboard.button
 
 

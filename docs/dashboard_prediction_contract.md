@@ -2,8 +2,8 @@
 
 At the selected lap, the dashboard shows each driver's probability of making
 a pit stop within the next two laps. With the prediction API configured, it
-opens Las Vegas (session `11420`). Without an API URL, it uses a simulated
-race at Las Vegas. Playback starts automatically at the first available lap,
+opens Qatar (session `11428`). Without an API URL, it uses a simulated
+race at Qatar. Playback starts automatically at the first available lap,
 advances every second by default, and stops at the last available lap. Use
 **Seconds per lap** to adjust the speed, or **Pause** or the lap selector to stop playback.
 

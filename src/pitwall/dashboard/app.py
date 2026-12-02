@@ -13,7 +13,7 @@ from .predictions import HORIZON, REPLAY_RACE, score_at_lap, simulated_predictio
 from .view import render_drivers, render_header, render_lap, render_score
 
 
-REPLAY_SESSION_KEY = 11420
+REPLAY_SESSION_KEY = 11428
 
 
 @st.cache_data(ttl=300)
@@ -106,7 +106,7 @@ def _render_replay(advance):
             )
 
     if session_key != REPLAY_SESSION_KEY:
-        st.info("Predictions are currently available for Las Vegas.")
+        st.info("Predictions are currently available for Qatar.")
         return
 
     if api_url:
