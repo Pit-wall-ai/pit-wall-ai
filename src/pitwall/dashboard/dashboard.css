@@ -142,3 +142,43 @@
   .pit-card b { font-size: .8rem; }
   .pit-rules dl { font-size: .75rem; }
 }
+.pit-driver {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pit-driver-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.pit-team {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.55); /* Fallback if team color is missing */
+}
+
+.pit-headshot {
+  width: 28px;
+  height: 28px;
+  border-radius: 3px;
+  object-fit: cover;
+  object-position: top center;
+  background: rgba(255, 255, 255, 0.08);
+  border-left: 3px solid rgba(255, 255, 255, 0.25);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.pit-headshot-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.75);
+}

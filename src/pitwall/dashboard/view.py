@@ -9,8 +9,52 @@ from .drivers_data import DRIVER_NAMES, DRIVER_HEADSHOTS, DRIVER_TEAMS, DRIVER_T
 
 TYRE_CODES = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 
+
 def label(value) -> str:
     return "—" if pd.isna(value) else escape(str(value))
+
+
+def team_info(driver_number: int) -> tuple[str | None, str | None]:
+    """Return (team_name, css_hex_color) for a driver, or (None, None) if unknown."""
+    team = DRIVER_TEAMS.get(driver_number)
+    raw = DRIVER_TEAMS_COLOURS.get(driver_number)
+    if not raw:
+        return team, None
+    color = str(raw).strip()
+    return team, (color if color.startswith("#") else f"#{color}")
+
+
+def render_driver_cell(driver_number: int) -> str:
+    """Render the driver's square headshot, name, and team label colored by team."""
+    name = DRIVER_NAMES.get(driver_number, "The STIG")
+    safe_name = escape(name)
+    team, color = team_info(driver_number)
+    safe_color = escape(color, quote=True) if color else None
+    border_style = f' style="border-left-color:{safe_color}"' if safe_color else ""
+
+    image_url = DRIVER_HEADSHOTS.get(driver_number)
+    if image_url:
+        avatar = (
+            f'<img class="pit-headshot"{border_style} src="{escape(image_url, quote=True)}" '
+            f'alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+        )
+    else:
+        initials = "".join(part[0] for part in name.split()[:2]).upper() or "?"
+        avatar = (
+            f'<span class="pit-headshot pit-headshot-fallback"{border_style} '
+            f'aria-hidden="true">{escape(initials)}</span>'
+        )
+
+    team_badge = ""
+    if team:
+        text_style = f' style="color:{safe_color}"' if safe_color else ""
+        team_badge = f'<span class="pit-team"{text_style}>{escape(team)}</span>'
+
+    return (
+        f'<div class="pit-driver">{avatar}'
+        f'<span class="pit-driver-meta"><span class="pit-driver-name">{safe_name}</span>{team_badge}</span>'
+        f'</div>'
+    )
 
 
 def render_header(race: str, lap: int | None, total: int | None) -> str:
@@ -53,13 +97,14 @@ def render_drivers(rows: pd.DataFrame) -> str:
     markup = []
     cutoff = ALERT_THRESHOLD * 100
     for row in rows.itertuples(index=False):
+        driver_num = int(row.driver_number)
         tyre = TYRE_CODES.get(str(row.compound).upper())
         tyres = (f'<span class="pit-tyre pit-tyre-{tyre}">{tyre}</span>' if tyre
                  else '<span class="pit-tyre-unknown">—</span>')
         if pd.notna(row.lap_number_stint):
             unit = "lap" if row.lap_number_stint == 1 else "laps"
             tyres += f'<span>{label(row.lap_number_stint)} {unit}</span>'
-        name = label(row.driver_name) if pd.notna(row.driver_name) else f"Driver #{row.driver_number}"
+        driver_cell = render_driver_cell(driver_num)
         alert = pd.notna(row.probability) and row.probability >= ALERT_THRESHOLD
         if pd.isna(row.probability):
             probability = '<span class="pit-unavailable">Unavailable</span>'
@@ -77,8 +122,8 @@ def render_drivers(rows: pd.DataFrame) -> str:
         active = "pit-active" if alert else ""
         markup.append(f"""
           <tr class="{active}">
-            <td class="pit-pos">{label(row.position)}</td><td class="pit-id">#{row.driver_number}</td>
-            <th scope="row">{name}</th><td><span class="pit-tyres">{tyres}</span></td>
+            <td class="pit-pos">{label(row.position)}</td><td class="pit-id">#{driver_num}</td>
+            <th scope="row">{driver_cell}</th><td><span class="pit-tyres">{tyres}</span></td>
             <td><div class="pit-probability">{probability}</div></td>
           </tr>
         """)
