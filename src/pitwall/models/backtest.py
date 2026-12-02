@@ -150,7 +150,18 @@ def probability_metrics(y_true, y_prob) -> dict:
     }
 
 
+# A stop counts as caught when the car was alerted 1 to DETECTION_WINDOW laps before it.
+DETECTION_WINDOW = 3
+
+
 def _alert_metrics(df: pd.DataFrame, target_col: str) -> dict:
+    """Stops caught, lead time and false-alarm episodes for one race.
+
+    A stop is caught when the car was alerted 1 to DETECTION_WINDOW laps before it. An alerted lap is a
+    false alarm when no stop follows within the label's k laps (target_col == 0) and the lap is not inside
+    a stop's detection window: at k = 2, an alert raised exactly 3 laps before a stop counts as a catch
+    only, not also as a false alarm.
+    """
     lead_times = []
     false_alarms = 0
     total_true_stops = 0
@@ -158,20 +169,23 @@ def _alert_metrics(df: pd.DataFrame, target_col: str) -> dict:
     for _, d_laps in df.groupby("driver_number"):
         # Identify actual pit stop laps (where stop_k1 transitions to 1)
         pit_laps = d_laps.loc[d_laps["stop_k1"] == 1, "lap_number"] + 1
+        in_detection_window = pd.Series(False, index=d_laps.index)
         for pit_lap in pit_laps:
             total_true_stops += 1
-            # Look at alerts raised 1 to 3 laps before the pit stop
-            window = d_laps[
-                (d_laps["lap_number"] >= pit_lap - 3)
+            # Alerts raised 1 to DETECTION_WINDOW laps before the pit stop count as a catch
+            before_stop = (
+                (d_laps["lap_number"] >= pit_lap - DETECTION_WINDOW)
                 & (d_laps["lap_number"] <= pit_lap - 1)
-                & d_laps["alert"]
-            ]
+            )
+            in_detection_window |= before_stop
+            window = d_laps[before_stop & d_laps["alert"]]
             if not window.empty:
                 first_alert_lap = int(window["lap_number"].min())
                 lead_times.append(int(pit_lap - first_alert_lap))
 
-        # False alarms: alert raised when no pit stop occurs within the next 2 laps
-        fa_mask = d_laps["alert"] & (d_laps[target_col] == 0)
+        # False alarms: alert raised when no pit stop occurs within the next k laps (target_col),
+        # outside every stop's detection window (an alert inside it is already counted as a catch)
+        fa_mask = d_laps["alert"] & (d_laps[target_col] == 0) & ~in_detection_window
         # Count distinct false-alarm episodes (avoid double-counting consecutive laps)
         fa_episodes = fa_mask & (~fa_mask.shift(1, fill_value=False))
         false_alarms += int(fa_episodes.sum())

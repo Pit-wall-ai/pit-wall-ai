@@ -167,6 +167,60 @@ def test_evaluate_race_predictions_missed_stop():
     assert metrics["mean_lead_laps"] == 0.0
     assert metrics["false_alarms"] == 0
 
+def _one_car_stopping_on_lap_10():
+    """One car, laps 1-10, real stop on lap 10 (stop_k1 == 1 on lap 9)."""
+    return pd.DataFrame(
+        {
+            "session_key": [11234] * 10,
+            "driver_number": [16] * 10,
+            "lap_number": list(range(1, 11)),
+            "track_status": ["GREEN"] * 10,
+            "stop_k1": [0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+            "stop_k2": [0, 0, 0, 0, 0, 0, 0, 1, 1, 0],
+            "stop_k3": [0, 0, 0, 0, 0, 0, 1, 1, 1, 0],
+        }
+    )
+
+
+@pytest.mark.parametrize("target_col", ["stop_k1", "stop_k2", "stop_k3"])
+def test_alert_3_laps_before_a_stop_is_a_catch_not_a_false_alarm(target_col):
+    """An alert on lap 7 for a stop on lap 10 is inside the 3-lap detection window: a catch only, whatever k."""
+    df = _one_car_stopping_on_lap_10()
+    probs = np.full(10, 0.05)
+    probs[6] = 0.90  # lap 7 only
+
+    metrics = evaluate_race_predictions(df, probs, target_col=target_col, threshold=0.40)
+
+    assert metrics["detected_stops"] == 1
+    assert metrics["mean_lead_laps"] == 3.0
+    assert metrics["false_alarms"] == 0
+
+
+def test_alert_before_the_detection_window_is_still_a_false_alarm():
+    """Alerts on laps 5-6 (4-5 laps before the stop) catch nothing and count as one false-alarm episode."""
+    df = _one_car_stopping_on_lap_10()
+    probs = np.full(10, 0.05)
+    probs[[4, 5]] = 0.90  # laps 5 and 6
+
+    metrics = evaluate_race_predictions(df, probs, target_col="stop_k2", threshold=0.40)
+
+    assert metrics["detected_stops"] == 0
+    assert metrics["false_alarms"] == 1
+
+
+def test_alert_streak_crossing_into_the_detection_window():
+    """Laps 5-8 alerted: laps 5-6 are one false-alarm episode, laps 7-8 catch the stop (lead 3 laps)."""
+    df = _one_car_stopping_on_lap_10()
+    probs = np.full(10, 0.05)
+    probs[[4, 5, 6, 7]] = 0.90  # laps 5 to 8
+
+    metrics = evaluate_race_predictions(df, probs, target_col="stop_k2", threshold=0.40)
+
+    assert metrics["detected_stops"] == 1
+    assert metrics["mean_lead_laps"] == 3.0
+    assert metrics["false_alarms"] == 1
+
+
 def test_run_backtest_baseline_comparison_and_csv_export(tmp_path):
     """Verify multi-model orchestration, delta calculation vs baseline, and CSV output."""
     gold_df = _make_synthetic_gold_df()
