@@ -26,7 +26,16 @@ FEATURES = [
     "race_completed_pct", "laps_remaining", "total_tyre_age", "tyre_age_compound", "lap_delta_to_ahead",
 ]
 # Removed: possible leakage (pit_stops_so_far) or columns that identify the race (weather)
-EXCLUDED = ["pit_stops_so_far", "pressure", "humidity", "wind_speed", "wind_direction"]
+EXCLUDED = [
+    "pit_stops_so_far",
+    "pressure",
+    "humidity",
+    "wind_speed",
+    "wind_direction",
+    "air_temperature",
+    "track_temperature",
+    "tyre_age_compound",
+]
 
 # Possible values of the text columns (fixed in advance: same columns in every fold)
 CATEGORIES = {
@@ -89,16 +98,14 @@ def prepare(d):
 
 
 def create_model(y_train):
-    # y_train is only used to count the stops (positives) and the non-stops (negatives)
     positives = max(int(np.sum(y_train)), 1)
     negatives = len(y_train) - positives
     return XGBClassifier(
-        n_estimators=150, max_depth=2, min_child_weight=20, learning_rate=0.05,
-        subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0,
+        n_estimators=200, max_depth=3, min_child_weight=25, learning_rate=0.04,
+        subsample=0.8, colsample_bytree=0.8, reg_lambda=2.0,
         scale_pos_weight=negatives / positives,
         eval_metric="aucpr", tree_method="hist", n_jobs=-1, random_state=42,
     )
-
 
 def logit(p):
     p = np.clip(p, 1e-6, 1 - 1e-6)
@@ -127,16 +134,20 @@ def fit_xgboost(train_df, label=LABEL):
     def rows(race_list):
         return pd.concat([train[train["session_key"] == c] for c in race_list])
 
-    # Fit the calibrator on out-of-sample predictions for up to three recent training races.
+    # Fit the calibrator on out-of-sample predictions across recent training races (up to 10)
+    # so a single low-stop race does not depress probabilities on unseen circuits.
+    cal_start = max(2, len(order) - 10)
     y_val, p_val = [], []
-    for j in range(max(2, len(order) - 3), len(order)):
+    for j in range(cal_start, len(order)):
         before, val_race = rows(order[:j]), rows([order[j]])
+        if val_race[label].nunique() < 2:
+            continue
         model = create_model(before[label].astype(int).values)
         model.fit(before[COLUMNS], before[label].astype(int))
         p_val.append(model.predict_proba(val_race[COLUMNS])[:, 1])
         y_val.append(val_race[label].astype(int).values)
     y_val, p_val = np.concatenate(y_val), np.concatenate(p_val)
-    calibration = LogisticRegression(C=1e6).fit(logit(p_val), y_val)   # Platt scaling
+    calibration = LogisticRegression(C=1.0).fit(logit(p_val), y_val)
 
     # the real model, then the calibrated probabilities on the test race
     model = create_model(train[label].astype(int).values)
