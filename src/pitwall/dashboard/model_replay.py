@@ -16,6 +16,18 @@ DRIVER_FIELDS = list(DriverFeatures.model_fields)
 GOLD_COLUMNS = [*KEYS, "season", *(name for name in DRIVER_FIELDS if name != "driver_number")]
 GOLD_INTS = ["lap_number_stint", "stint_number", "total_tyre_age", "laps_remaining", "position"]
 GOLD_BOOLS = ["is_pit_out_lap", "rainfall", "team_radio", "started_raining", "stopped_raining"]
+CONTEXT_COLUMNS = [
+    *KEYS,
+    "position",
+    "compound",
+    "lap_number_stint",
+    "laps_remaining",
+    "is_pit_lap",
+    "track_status",
+    "rainfall",
+    "track_temperature",
+    "air_temperature",
+]
 
 
 def _read_s3(s3, bucket, key):
@@ -83,7 +95,8 @@ def request_lap(api_url, session, lap, rows):
 
 def replay_prediction_frame(rows, probabilities):
     """Combine API probabilities with Gold context and observed Silver stops."""
-    records = _records(rows[[*KEYS, "position", "compound", "lap_number_stint", "laps_remaining", "is_pit_lap"]])
+    cols = [col for col in CONTEXT_COLUMNS if col in rows.columns]
+    records = _records(rows[cols])
     for row in records:
         row["probability"] = probabilities.get((row["lap_number"], row["driver_number"]))
     return prediction_frame(records)

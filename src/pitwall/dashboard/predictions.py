@@ -7,7 +7,19 @@ import pandas as pd
 
 KEYS = ["session_key", "driver_number", "lap_number"]
 COLUMNS = [*KEYS, "probability"]
-CONTEXT_COLUMNS = ["driver_name", "position", "compound", "lap_number_stint", "race_name", "total_laps", "is_pit_lap"]
+CONTEXT_COLUMNS = [
+    "driver_name",
+    "position",
+    "compound",
+    "lap_number_stint",
+    "race_name",
+    "total_laps",
+    "is_pit_lap",
+    "track_status",
+    "rainfall",
+    "track_temperature",
+    "air_temperature",
+]
 ALERT_THRESHOLD = 0.15
 HORIZON = 2
 REPLAY_RACE = "Qatar"
@@ -23,13 +35,23 @@ def optional_int(record, column, minimum, index):
     return int(text)
 
 
-def optional_stop(record, index):
-    value = record.get("is_pit_lap")
+def optional_float(record, column, index):
+    value = record.get(column)
+    if value is None or not str(value).strip():
+        return None
+    try:
+        return float(str(value).strip())
+    except ValueError as error:
+        raise ValueError(f"Prediction {index} requires {column} to be a valid number.") from error
+
+
+def optional_bool(record, column, index):
+    value = record.get(column)
     text = "" if value is None else str(value).strip().lower()
     if not text:
         return None
     if text not in {"true", "false", "1", "0"}:
-        raise ValueError(f"Prediction {index} requires a boolean value for is_pit_lap.")
+        raise ValueError(f"Prediction {index} requires a boolean value for {column}.")
     return text in {"true", "1"}
 
 
@@ -66,7 +88,7 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
             if not 0 <= probability <= 1:
                 raise ValueError(f"Prediction {index} requires a probability between 0 and 1.")
         row["probability"] = probability
-        for column in ("driver_name", "compound", "race_name"):
+        for column in ("driver_name", "compound", "race_name", "track_status"):
             value = record.get(column)
             row[column] = (str(value).strip() or None) if value is not None else None
         row["position"] = optional_int(record, "position", 1, index)
@@ -76,13 +98,22 @@ def prediction_frame(records: Iterable[Mapping[str, object]]) -> pd.DataFrame:
             laps_remaining = optional_int(record, "laps_remaining", 0, index)
             if laps_remaining is not None:
                 row["total_laps"] = row["lap_number"] + laps_remaining
-        row["is_pit_lap"] = optional_stop(record, index)
+        row["is_pit_lap"] = optional_bool(record, "is_pit_lap", index)
+        row["rainfall"] = optional_bool(record, "rainfall", index)
+        row["track_temperature"] = optional_float(record, "track_temperature", index)
+        row["air_temperature"] = optional_float(record, "air_temperature", index)
         rows.append(row)
     if not rows:
         raise ValueError("No predictions are available.")
     return pd.DataFrame(rows, columns=[*COLUMNS, *CONTEXT_COLUMNS]).astype({
-        "probability": "Float64", "position": "Int64", "lap_number_stint": "Int64",
-        "total_laps": "Int64", "is_pit_lap": "boolean",
+        "probability": "Float64",
+        "position": "Int64",
+        "lap_number_stint": "Int64",
+        "total_laps": "Int64",
+        "is_pit_lap": "boolean",
+        "rainfall": "boolean",
+        "track_temperature": "Float64",
+        "air_temperature": "Float64",
     })
 
 
@@ -163,5 +194,9 @@ def simulated_predictions() -> pd.DataFrame:
                 "race_name": REPLAY_RACE,
                 "total_laps": 57,
                 "is_pit_lap": lap in driver_stops,
+                "track_status": "GREEN",
+                "rainfall": False,
+                "track_temperature": 34.0,
+                "air_temperature": 26.0,
             })
     return prediction_frame(rows)
