@@ -39,7 +39,7 @@ def _with_model_columns(frame):
 @pytest.fixture
 def evaluation_csv(tmp_path):
     gold = _with_model_columns(gold_season(n_races=6))
-    gold["split"] = np.where(gold["session_key"].eq(11428), "inference", "train")
+    gold["split"] = np.where(gold["session_key"].eq(11396), "inference", "train")
     path = tmp_path / "features_matrix.csv"
     gold.to_csv(path, index=False)
     return path
@@ -197,7 +197,7 @@ def test_log_run_records_metadata_and_registers_model(tmp_path, monkeypatch):
             "season": 2026,
             "alert_threshold": 0.3,
             "min_train_races": 5,
-            "holdout_sessions": [11428],
+            "holdout_sessions": [11396],
         },
         "pooled": {"rows": 12, "pr_auc": 0.2, "brier": 0.1, "pr_auc_lift": None},
     }))
@@ -214,7 +214,7 @@ def test_log_run_records_metadata_and_registers_model(tmp_path, monkeypatch):
     mlflow.set_experiment.assert_called_once_with("logistic_v1")
     mlflow.start_run.assert_called_once_with(run_name="20260101T000000Z")
     mlflow.log_params.assert_called_once_with({
-        "season": 2026, "alert_threshold": 0.3, "min_train_races": 5, "holdout_sessions": "[11428]",
+        "season": 2026, "alert_threshold": 0.3, "min_train_races": 5, "holdout_sessions": "[11396]",
     })
     mlflow.log_metrics.assert_called_once_with({"rows": 12.0, "pr_auc": 0.2, "brier": 0.1})
     mlflow.log_artifact.assert_called_once_with(str(run_dir / "summary.json"))

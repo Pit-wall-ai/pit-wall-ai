@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss
 
-MIN_TRAIN_RACES = 5
+MIN_TRAIN_RACES = 0
 ALERT_METRICS = ["true_stops", "detected_stops", "recall_stops", "mean_lead_laps", "false_alarms"]
 PROBABILITY_METRICS = ["positive_rate", "pr_auc", "pr_auc_lift", "brier", "brier_skill"]
 
@@ -88,7 +88,7 @@ def iter_walk_forward(
     gold_df: pd.DataFrame,
     target_season: int = 2026,
     min_train_races: int = MIN_TRAIN_RACES,
-    holdout_sessions: set[int] | None = {11428}, # Qatar => Don't train on holdout
+    holdout_sessions: set[int] | None = {11396, 11404, 11412, 11420, 11428}, # US, MX, SP, LV, QT => Don't train on holdout
 ) -> Iterator[WalkForwardStep]:
     """Yield chronological (train_df, test_df) splits for a given season."""
     holdout_sessions = holdout_sessions or set()

@@ -94,7 +94,7 @@ def test_run_records_predictions_and_beats_chance_on_synthetic_data(tmp_path):
     assert set(summary["params"]["features"]) == set(["total_tyre_age", "laps_remaining",
                                                        "stint_number", "is_neutralised", "compound"])
     assert set(summary["params"]["dry_compounds"]) == set(DRY_COMPOUNDS)
-    assert 11428 not in set(predictions["session_key"])
+    assert 11396 not in set(predictions["session_key"])
     assert summary["pooled"]["pr_auc"] > summary["pooled"]["positive_rate"]
     assert summary["artifact"] == "model.joblib"
     assert not (run_dir / "coefficients.csv").exists()

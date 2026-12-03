@@ -141,7 +141,7 @@ def gold_lap_rows():
         stint_number=1, total_tyre_age=1, laps_remaining=49, position=1,
     )
     return pd.DataFrame([{
-        "session_key": 11428, "lap_number": lap, "season": 2026,
+        "session_key": 11396, "lap_number": lap, "season": 2026,
         **driver.model_dump(), "laps_remaining": 57 - lap,
     } for lap in (1, 2, 3)])
 
@@ -153,7 +153,7 @@ def test_model_replay_loads_silver_from_the_gold_manifest(monkeypatch):
     objects = {
         "gold/openf1/2026/latest.json": json.dumps(manifest),
         gold_key: gold_lap_rows().to_csv(index=False),
-        silver_key: "session_key,driver_number,lap_number,is_pit_lap\n11428,16,1,True\n",
+        silver_key: "session_key,driver_number,lap_number,is_pit_lap\n11396,16,1,True\n",
     }
     keys = []
 
@@ -196,7 +196,7 @@ def test_dashboard_automatically_predicts_for_all_sessions(tmp_path, monkeypatch
         assert not dashboard.exception
         assert not dashboard.checkbox
         assert [select.label for select in dashboard.selectbox] == ["Session", "Lap", "Seconds per lap"]
-        assert requested_sessions[-1] == (11428, 1)
+        assert requested_sessions[-1] == (11396, 1)
 
         panels = [node.proto.body for node in dashboard.get("html")]
         assert any('class="pit-lap-total">57</span>' in panel for panel in panels)
@@ -204,16 +204,16 @@ def test_dashboard_automatically_predicts_for_all_sessions(tmp_path, monkeypatch
         assert any("random_forest_v1 · version 7" in panel for panel in panels)
 
         session = dashboard.selectbox(key="pit-session")
-        assert session.options == ["Qatar GP (Holdout)", "Australian GP (Trained)"]
+        assert session.options == ["United States GP (Holdout)", "Australian GP (Trained)"]
         session.set_value(11234).run()
         assert not dashboard.exception
         assert requested_sessions[-1] == (11234, 1)
         assert dashboard.selectbox[1].value == 1
         assert dashboard.button(key="pit-playback").label == "Pause"
 
-        dashboard.selectbox(key="pit-session").set_value(11428).run()
+        dashboard.selectbox(key="pit-session").set_value(11396).run()
         assert not dashboard.exception
-        assert requested_sessions[-1] == (11428, 1)
+        assert requested_sessions[-1] == (11396, 1)
         assert dashboard.selectbox[1].value == 1
         assert dashboard.button(key="pit-playback").label == "Pause"
 

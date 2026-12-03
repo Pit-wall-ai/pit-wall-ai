@@ -12,7 +12,7 @@ from .model_replay import load_replay_inputs, replay_prediction_frame, request_l
 from .predictions import HORIZON, score_at_lap, simulated_predictions
 from .view import render_drivers, render_header, render_lap, render_score, render_track_status, render_weather
 
-DEFAULT_REPLAY_SESSION_KEY = 11428
+DEFAULT_REPLAY_SESSION_KEY = 11396
 
 SESSION_NAMES: dict[int, str] = {
     11234: "Australian GP",
