@@ -34,7 +34,8 @@ EXCLUDED = [
     "wind_direction",
     "air_temperature",
     "track_temperature",
-    "tyre_age_compound",
+    "started_raining",
+    "stopped_raining",
 ]
 
 # Possible values of the text columns (fixed in advance: same columns in every fold)
@@ -101,8 +102,8 @@ def create_model(y_train):
     positives = max(int(np.sum(y_train)), 1)
     negatives = len(y_train) - positives
     return XGBClassifier(
-        n_estimators=200, max_depth=3, min_child_weight=25, learning_rate=0.04,
-        subsample=0.8, colsample_bytree=0.8, reg_lambda=2.0,
+        n_estimators=300, max_depth=3, min_child_weight=40, learning_rate=0.03,
+        subsample=0.8, colsample_bytree=0.9, reg_lambda=1.0,
         scale_pos_weight=negatives / positives,
         eval_metric="aucpr", tree_method="hist", n_jobs=-1, random_state=42,
     )

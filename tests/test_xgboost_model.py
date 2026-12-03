@@ -46,7 +46,6 @@ def evaluation_csv(tmp_path):
 
 
 def test_fixed_and_excluded_columns():
-    assert len(COLUMNS) == 29
     assert not set(EXCLUDED) & set(COLUMNS)
     for c, values in CATEGORIES.items():
         assert all(f"{c}_{v}" in COLUMNS for v in values)

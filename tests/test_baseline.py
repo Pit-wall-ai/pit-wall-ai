@@ -159,6 +159,6 @@ def test_exported_scores_match_backtest_with_the_same_races_and_threshold(tmp_pa
 
     direct_metrics = run_backtest(
         gold, {"baseline_tyre": tyre_baseline}, target_season=2026,
-        min_train_races=5, holdout_sessions={11396}, threshold=threshold, output_csv=None,
+        min_train_races=0, holdout_sessions={11396}, threshold=threshold, output_csv=None,
     ).rename(columns={"brier_score": "brier"})
     pd.testing.assert_frame_equal(exported_metrics[direct_metrics.columns].round(4), direct_metrics)
