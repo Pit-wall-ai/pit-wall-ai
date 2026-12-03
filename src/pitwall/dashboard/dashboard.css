@@ -329,3 +329,111 @@ tr.pit-pitting .pit-fill {
   gap: 0.45rem;
   flex-wrap: wrap;
 }
+
+.status-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    flex-wrap: nowrap;
+}
+
+.status-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 110px;
+    height: 28px;
+    padding: 0 10px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+    border-radius: 6px;
+    font-weight: 700;
+}
+
+.weather-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 165px;
+    height: 28px;
+    padding: 0 10px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+    border-radius: 6px;
+}
+.session-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 54px;
+    padding: 8px 14px;
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 10px;
+}
+
+.telemetry-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    min-width: 170px;
+    flex-shrink: 0;
+}
+
+.track-pill,
+.weather-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 22px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.track-pill {
+    padding: 0 8px;
+    border-radius: 5px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.weather-pill {
+    font-size: 0.78rem;
+    color: #9ba3af;
+}
+
+.pit-conditions-stack {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    min-width: 195px;
+    min-height: 50px;
+    flex-shrink: 0;
+}
+
+.pit-track-status,
+.pit-weather {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 22px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+}
+
+.pit-track-empty,
+.pit-weather-empty {
+    visibility: hidden;
+}

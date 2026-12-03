@@ -108,6 +108,21 @@ def render_score(score: tuple[int, int, int, int] | None) -> str:
       </section>
     """
 
+def render_race_conditions(status, rainfall, track_temp=None, air_temp=None) -> str:
+    """Render track status and weather stacked vertically in a fixed-footprint box."""
+    track_badge = render_track_status(status) or (
+        '<span class="pit-track-status pit-track-empty" aria-hidden="true"></span>'
+    )
+    weather_badge = render_weather(rainfall, track_temp=track_temp, air_temp=air_temp) or (
+        '<span class="pit-weather pit-weather-empty" aria-hidden="true"></span>'
+    )
+    return (
+        '<div class="pit-conditions-stack">'
+        f"{track_badge}"
+        f"{weather_badge}"
+        "</div>"
+    )
+
 def render_track_status(status) -> str:
     """Render a race-control badge for the current lap's Gold track_status."""
     if status is None or pd.isna(status):
