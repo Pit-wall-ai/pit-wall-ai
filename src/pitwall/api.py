@@ -84,7 +84,7 @@ def predict_lap(
     request: Request,
     lap: LapRequest = Body(openapi_examples={
         "lap": {"value": {
-            "session_key": 11420,
+            "session_key": 11428,
             "lap_number": 20,
             "drivers": [{
                 "driver_number": 16, "track_status": "GREEN", "compound": "MEDIUM",

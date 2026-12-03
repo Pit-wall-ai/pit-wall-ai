@@ -148,6 +148,7 @@ SCHEDULED_LAPS = {
     "11404_mexico-city-grand-prix": 71,
     "11412_sao-paulo-grand-prix": 71,
     "11420_las-vegas-grand-prix": 50,
+    "11428_qatar-grand-prix": 57,
     "11731_bahrain-grand-prix": 55,
 }
 

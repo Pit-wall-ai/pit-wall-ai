@@ -15,8 +15,8 @@ def _make_synthetic_gold_df() -> pd.DataFrame:
         {"season": 2026, "session_key": 11245, "race_date": "2026-03-15"},
         {"season": 2026, "session_key": 11253, "race_date": "2026-03-29"},
         {"season": 2026, "session_key": 11280, "race_date": "2026-05-03"},
-        # Blind holdout race (e.g. Las Vegas)
-        {"season": 2026, "session_key": 11420, "race_date": "2026-11-29"},
+        # Blind holdout race (e.g. Qatar)
+        {"season": 2026, "session_key": 11428, "race_date": "2026-11-29"},
     ]
 
     rows = []
@@ -45,7 +45,7 @@ def test_iter_walk_forward_strict_chronological_order_and_no_leakage():
     # Intentionally shuffle rows to verify internal sorting
     gold_df = gold_df.sample(frac=1.0, random_state=42).reset_index(drop=True)
 
-    holdout = {11420}
+    holdout = {11428}
     steps = list(
         iter_walk_forward(
             gold_df,
@@ -197,7 +197,7 @@ def test_run_backtest_baseline_comparison_and_csv_export(tmp_path):
         models={"baseline": dummy_baseline, "ml_candidate": dummy_ml},
         target_season=2026,
         min_train_races=2,
-        holdout_sessions={11420},
+        holdout_sessions={11428},
         threshold=0.40,
         output_csv=csv_file,
     )

@@ -10,7 +10,7 @@
 
 ## 2. Limites des données
 - **Limite de requêtes :** notre script attend entre deux requêtes pour rester sous 30 requêtes par minute (hypothèse du palier gratuit, écrite dans le script).
-- **Historique uniquement :** l'API gratuite sert des sessions passées. Le MVP **rejoue donc des courses passées** (backtest walk-forward) ; il n'utilise pas de données en direct. Le GP de Las Vegas est mis de côté de l'entraînement et sert de course d'inférence pour la démo.
+- **Historique uniquement :** l'API gratuite sert des sessions passées. Le MVP **rejoue donc des courses passées** (backtest walk-forward) ; il n'utilise pas de données en direct. Le GP du Qatar est mis de côté de l'entraînement et sert de course d'inférence pour la démo.
 - **Problèmes connus, traités dans le Silver** (détails dans `docs/silver_process.md`) :
   - `pit.json` incohérent dans certaines courses (Australie 2026) : arrêts manquants retrouvés à partir de `laps.json`.
   - Fenêtres de Safety Car sans message de fin, drapeaux rouges annoncés seulement par un message texte.

@@ -88,7 +88,7 @@ def iter_walk_forward(
     gold_df: pd.DataFrame,
     target_season: int = 2026,
     min_train_races: int = MIN_TRAIN_RACES,
-    holdout_sessions: set[int] | None = {11420}, # Las Vegas => Don't train on holdout
+    holdout_sessions: set[int] | None = {11428}, # Qatar => Don't train on holdout
 ) -> Iterator[WalkForwardStep]:
     """Yield chronological (train_df, test_df) splits for a given season."""
     holdout_sessions = holdout_sessions or set()

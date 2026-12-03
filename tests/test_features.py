@@ -46,8 +46,8 @@ def test_features_do_not_use_the_future():
     assert full.loc[full.lap_number == 4, cols].equals(cut.loc[cut.lap_number == 4, cols])
 
 
-def test_las_vegas_is_held_out():
-    out = features.build_features(small_race(session=11420))
+def test_qatar_is_held_out():
+    out = features.build_features(small_race(session=11428))
     assert set(out["split"]) == {"inference"}
 
 

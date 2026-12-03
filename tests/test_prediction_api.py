@@ -17,7 +17,7 @@ from test_baseline import gold_season
 @pytest.fixture
 def payload():
     return {
-        "session_key": 11420,
+        "session_key": 11428,
         "lap_number": 20,
         "drivers": [{
             "driver_number": 16,
@@ -64,8 +64,8 @@ def test_prediction_matches_model_and_returns_loaded_version(monkeypatch, payloa
         "model_version": "7",
         "horizon_laps": 2,
         "predictions": [
-            {"session_key": 11420, "lap_number": 20, "driver_number": 16, "probability": pytest.approx(expected)},
-            {"session_key": 11420, "lap_number": 20, "driver_number": 44, "probability": None},
+            {"session_key": 11428, "lap_number": 20, "driver_number": 16, "probability": pytest.approx(expected)},
+            {"session_key": 11428, "lap_number": 20, "driver_number": 44, "probability": None},
         ],
     }
 

@@ -94,4 +94,4 @@ The `features_matrix` represents the **Gold layer** consumed identically by:
 | Column Name | Type | Nullable | Description |
 | :--- | :--- | :--- | :--- |
 | `race_date` | `date` | No | Date of the race (first lap start). Used to order races in the walk-forward and for `tyre_age_compound`. |
-| `split` | `string` | No | `train` or `inference` (Las Vegas 2026 is held out of training and used for the replay). |
+| `split` | `string` | No | `train` or `inference` (Qatar 2026 is held out of training and used for the replay). |
