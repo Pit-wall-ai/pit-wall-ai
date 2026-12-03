@@ -9,11 +9,35 @@ import streamlit as st
 from botocore.exceptions import BotoCoreError, ClientError
 
 from .model_replay import load_replay_inputs, replay_prediction_frame, request_lap
-from .predictions import HORIZON, REPLAY_RACE, score_at_lap, simulated_predictions
+from .predictions import HORIZON, score_at_lap, simulated_predictions
 from .view import render_drivers, render_header, render_lap, render_score
 
+DEFAULT_REPLAY_SESSION_KEY = 11428
 
-REPLAY_SESSION_KEY = 11428
+SESSION_NAMES: dict[int, str] = {
+    11234: "Australian GP",
+    11245: "Chinese GP",
+    11253: "Japanese GP",
+    11280: "Miami GP",
+    11291: "Canadian GP",
+    11299: "Monaco GP",
+    11307: "Barcelona GP",
+    11315: "Austrian GP",
+    11326: "British GP",
+    11334: "Belgian GP",
+    11342: "Hungarian GP",
+    11353: "Dutch GP",
+    11361: "Italian GP",
+    11369: "Spanish GP",
+    11377: "Azerbaijan GP",
+    11388: "Singapore GP",
+    11396: "United States GP",
+    11404: "Mexico City GP",
+    11412: "São Paulo GP",
+    11420: "Las Vegas GP",
+    11428: "Qatar GP",
+    11731: "Bahrain GP",
+}
 
 
 @st.cache_data(ttl=300)
@@ -27,13 +51,14 @@ def _pause_replay():
 
 def _change_session():
     st.session_state.pop("replay_cursor", None)
-    st.session_state["replay_playing"] = st.session_state["pit-session"] == REPLAY_SESSION_KEY
+    st.session_state["replay_playing"] = True
 
 
-def _session_label(session_key):
-    if session_key == REPLAY_SESSION_KEY:
-        return REPLAY_RACE
-    return f"Session {session_key}"
+def _session_label(session_key: int) -> str:
+    """Return a clean Grand Prix label with holdout/trained status."""
+    name = SESSION_NAMES.get(int(session_key), f"Session {session_key}")
+    tag = "Holdout" if int(session_key) == DEFAULT_REPLAY_SESSION_KEY else "Trained"
+    return f"{name} ({tag})"
 
 
 def _seek_lap(lap_key, displayed_lap, widget_key):
@@ -79,7 +104,10 @@ def main():
 
 def _render_replay(advance):
     api_url = os.environ.get("PITWALL_PREDICTION_URL")
-    sessions = [REPLAY_SESSION_KEY]
+    predictions = None
+    snapshot = None
+    sessions = [DEFAULT_REPLAY_SESSION_KEY]
+
     if api_url:
         try:
             season = int(os.environ.get("PITWALL_REPLAY_SEASON", "2026"))
@@ -87,13 +115,27 @@ def _render_replay(advance):
                 season, os.environ.get("PITWALL_S3_BUCKET"),
                 os.environ.get("PITWALL_GOLD_CSV"), os.environ.get("PITWALL_SILVER_CSV"),
             )
-            sessions.extend(sorted(set(predictions["session_key"]) - {REPLAY_SESSION_KEY}))
+            if "race_date" in predictions.columns:
+                ordered = (
+                    predictions[["session_key", "race_date"]]
+                    .drop_duplicates()
+                    .sort_values(["race_date", "session_key"])["session_key"]
+                    .astype(int)
+                    .tolist()
+                )
+            else:
+                ordered = sorted(int(s) for s in predictions["session_key"].unique())
+            other_sessions = [s for s in ordered if s != DEFAULT_REPLAY_SESSION_KEY]
+            sessions = ([DEFAULT_REPLAY_SESSION_KEY] if DEFAULT_REPLAY_SESSION_KEY in ordered else []) + other_sessions
+            if not sessions:
+                sessions = [DEFAULT_REPLAY_SESSION_KEY]
         except (BotoCoreError, ClientError, KeyError, OSError, ValueError) as error:
             _pause_replay()
             with st.container(key="pit-header"):
                 st.html(render_header(), width="content")
             st.error(str(error))
             return
+
     with st.container(key="pit-header"):
         st.html(render_header(), width="content")
         # Keep the header slots in the layout while the prediction request runs.
@@ -101,19 +143,20 @@ def _render_replay(advance):
         controls = st.container(key="pit-controls", horizontal=True, vertical_alignment="bottom", width="content")
         with controls:
             session_key = st.selectbox(
-                "Session", sessions, format_func=_session_label, key="pit-session",
-                on_change=_change_session, width=160,
+                "Session",
+                sessions,
+                format_func=_session_label,
+                key="pit-session",
+                on_change=_change_session,
+                width=235,
             )
-
-    if session_key != REPLAY_SESSION_KEY:
-        st.info("Predictions are currently available for Qatar.")
-        return
 
     if api_url:
         session_predictions = predictions.loc[predictions["session_key"].eq(session_key)]
         if session_predictions.empty:
             _pause_replay()
-            st.error(f"No Gold data for {REPLAY_RACE} (session {session_key}) in {season}.")
+            label = SESSION_NAMES.get(int(session_key), f"session {session_key}")
+            st.error(f"No Gold data for {label} in {season}.")
             return
         lap_key = f"lap_model_{session_key}"
     else:
@@ -161,7 +204,8 @@ def _render_replay(advance):
             _pause_replay()
             prediction_error = error
         else:
-            source = f"Model · {reply.model_name} · version {reply.model_version}"
+            split_tag = "holdout" if session_key == DEFAULT_REPLAY_SESSION_KEY else "in-sample · seen during training"
+            source = f"Model · {reply.model_name} · version {reply.model_version} ({split_tag})"
             visited = {seen_lap for seen_lap, _ in probabilities}
             score_ready = all(earlier in visited for earlier in laps if earlier <= lap - HORIZON)
 

@@ -168,7 +168,7 @@ def test_model_replay_loads_silver_from_the_gold_manifest(monkeypatch):
     assert rows["is_pit_lap"].tolist() == [True, pd.NA, pd.NA]
 
 
-def test_dashboard_automatically_predicts_for_qatar(tmp_path, monkeypatch):
+def test_dashboard_automatically_predicts_for_all_sessions(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from streamlit.testing.v1 import AppTest
 
@@ -184,9 +184,11 @@ def test_dashboard_automatically_predicts_for_qatar(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "load_registered_model", lambda _: api.LoadedModel("random_forest_v1", "7", predictor))
     app_path = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
 
+    requested_sessions = []
+
     with TestClient(api.app) as client:
         def post(url, json, timeout):
-            assert (json["session_key"], json["lap_number"]) == (11428, 1)
+            requested_sessions.append((json["session_key"], json["lap_number"]))
             return client.post(url, json=json)
 
         monkeypatch.setattr(model_replay.httpx, "post", post)
@@ -194,38 +196,51 @@ def test_dashboard_automatically_predicts_for_qatar(tmp_path, monkeypatch):
         assert not dashboard.exception
         assert not dashboard.checkbox
         assert [select.label for select in dashboard.selectbox] == ["Session", "Lap", "Seconds per lap"]
+        assert requested_sessions[-1] == (11428, 1)
+
         panels = [node.proto.body for node in dashboard.get("html")]
         assert any('class="pit-lap-total">57</span>' in panel for panel in panels)
         assert any("42%" in panel for panel in panels)
         assert any("random_forest_v1 · version 7" in panel for panel in panels)
 
         session = dashboard.selectbox(key="pit-session")
-        assert session.options == ["Qatar", "Session 11234"]
+        assert session.options == ["Qatar GP (Holdout)", "Australian GP (Trained)"]
         session.set_value(11234).run()
         assert not dashboard.exception
-        assert not dashboard.button
-        assert dashboard.info[0].value == "Predictions are currently available for Qatar."
+        assert requested_sessions[-1] == (11234, 1)
+        assert dashboard.selectbox[1].value == 1
+        assert dashboard.button(key="pit-playback").label == "Pause"
 
         dashboard.selectbox(key="pit-session").set_value(11428).run()
         assert not dashboard.exception
+        assert requested_sessions[-1] == (11428, 1)
         assert dashboard.selectbox[1].value == 1
         assert dashboard.button(key="pit-playback").label == "Pause"
 
 
-def test_dashboard_reports_when_qatar_is_missing(tmp_path, monkeypatch):
+def test_dashboard_falls_back_when_default_session_is_missing(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
     from streamlit.testing.v1 import AppTest
+
+    from pitwall import api
 
     gold_path = tmp_path / "gold.csv"
     gold_lap_rows().assign(session_key=11234).to_csv(gold_path, index=False)
     monkeypatch.setenv("PITWALL_GOLD_CSV", str(gold_path))
     monkeypatch.setenv("PITWALL_PREDICTION_URL", "http://prediction-api:8000")
+    monkeypatch.setenv("PITWALL_MODEL_URI", "models:/random_forest_v1@champion")
+    predictor = SimpleNamespace(predict=lambda frame: [0.42] * len(frame))
+    monkeypatch.setattr(api, "load_registered_model", lambda _: api.LoadedModel("random_forest_v1", "7", predictor))
     app_path = Path(__file__).resolve().parents[1] / "app" / "dashboard.py"
 
-    dashboard = AppTest.from_file(str(app_path)).run()
+    with TestClient(api.app) as client:
+        monkeypatch.setattr(model_replay.httpx, "post", lambda url, json, timeout: client.post(url, json=json))
+        dashboard = AppTest.from_file(str(app_path)).run()
 
     assert not dashboard.exception
-    assert "No Gold data for Qatar (session 11428)" in dashboard.error[0].value
-    assert not dashboard.button
+    assert not dashboard.error
+    assert dashboard.selectbox(key="pit-session").value == 11234
+    assert dashboard.button(key="pit-playback").label == "Pause"
 
 
 def test_score_only_counts_completed_alert_windows_and_known_outcomes():
