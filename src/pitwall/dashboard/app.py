@@ -139,7 +139,7 @@ def _render_replay(advance):
     with st.container(key="pit-header"):
         st.html(render_header(), width="content")
         # Keep the header slots in the layout while the prediction request runs.
-        lap_display = st.container(key="pit-lap-display", width=144)
+        lap_display = st.container(key="pit-lap-display", width="content")
         controls = st.container(key="pit-controls", horizontal=True, vertical_alignment="bottom", width="content")
         with controls:
             session_key = st.selectbox(
@@ -224,7 +224,6 @@ def _render_replay(advance):
 
     totals = session_predictions["total_laps"].dropna().unique()
     total = int(totals[0]) if len(totals) == 1 and totals[0] >= laps[-1] else None
-    lap_display.html(render_lap(lap, total), width="content")
 
     drivers = session_predictions.loc[session_predictions["lap_number"].eq(lap)]
     drivers = drivers.sort_values(["position", "driver_number"])
@@ -241,10 +240,12 @@ def _render_replay(advance):
     air_temp = _first_valid("air_temperature")
 
     lap_display.html(
+        f'<div class="pit-lap-header">'
         f"{render_lap(lap, total)}"
         f'<div class="pit-status-badges">'
         f"{render_track_status(track_status)}"
         f"{render_weather(rainfall, track_temp, air_temp)}"
+        f"</div>"
         f"</div>",
         width="content",
     )

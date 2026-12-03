@@ -315,3 +315,17 @@ tr.pit-pitting .pit-fill {
   color: #38bdf8;
   border: 1px solid rgba(56, 189, 248, 0.45);
 }
+
+.pit-lap-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pit-status-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
