@@ -113,13 +113,21 @@ def render_drivers(rows: pd.DataFrame) -> str:
             unit = "lap" if row.lap_number_stint == 1 else "laps"
             tyres += f'<span>{label(row.lap_number_stint)} {unit}</span>'
         driver_cell = render_driver_cell(driver_num)
-        alert = pd.notna(row.probability) and row.probability >= ALERT_THRESHOLD
+
+        pitting_now = bool(getattr(row, "is_pit_lap", False)) if pd.notna(getattr(row, "is_pit_lap", None)) else False
+        alert = (not pitting_now) and pd.notna(row.probability) and row.probability >= ALERT_THRESHOLD
+
         if pd.isna(row.probability):
             probability = '<span class="pit-unavailable">Unavailable</span>'
         else:
             bar = row.probability * 100
             formatted = f"{bar:.1f}".rstrip("0").rstrip(".")
-            badge = '<span class="pit-pill pit-alert">Alert</span>' if alert else ""
+            if pitting_now:
+                badge = '<span class="pit-pill pit-in-pit">In pit</span>'
+            elif alert:
+                badge = '<span class="pit-pill pit-alert">Alert</span>'
+            else:
+                badge = ""
             probability = f"""
               <span class="pit-bar" aria-hidden="true" style="--threshold:{cutoff:.0f}%">
                 <span class="pit-fill" style="width:{bar:.6f}%"></span>
@@ -127,9 +135,10 @@ def render_drivers(rows: pd.DataFrame) -> str:
               <strong class="pit-percent">{formatted}%</strong>
               <span class="pit-callout">{badge}</span>
             """
-        active = "pit-active" if alert else ""
+
+        row_class = "pit-pitting" if pitting_now else ("pit-active" if alert else "")
         markup.append(f"""
-          <tr class="{active}">
+          <tr class="{row_class}">
             <td class="pit-pos">{label(row.position)}</td><td class="pit-id">#{driver_num}</td>
             <th scope="row">{driver_cell}</th><td><span class="pit-tyres">{tyres}</span></td>
             <td><div class="pit-probability">{probability}</div></td>

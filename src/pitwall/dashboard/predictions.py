@@ -94,9 +94,14 @@ def score_at_lap(predictions: pd.DataFrame, lap: int) -> tuple[int, int, int, in
         return None
     stops = {key for key, stopped in outcomes.items() if stopped}
 
-    # Check all alerts up to lap - 1: a stop in {N+1, N+2} can already be confirmed at `lap`,
-    # whereas a false alert can only be declared once the full HORIZON window has elapsed.
-    alerts = history.loc[history["lap_number"].lt(lap) & history["probability"].ge(ALERT_THRESHOLD)]
+    # Ignore alerts emitted on the pit-in lap itself (the stop is already happening),
+    # and evaluate alerts up to lap - 1 so stops in {N+1, N+2} are counted as soon as observed.
+    not_pitting_now = history["is_pit_lap"].fillna(False).eq(False)
+    alerts = history.loc[
+        history["lap_number"].lt(lap)
+        & not_pitting_now
+        & history["probability"].ge(ALERT_THRESHOLD)
+    ]
     detected = set()
     false_alerts = judged = 0
     for alert in alerts.itertuples(index=False):
