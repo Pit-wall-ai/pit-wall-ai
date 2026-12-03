@@ -10,7 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from .model_replay import load_replay_inputs, replay_prediction_frame, request_lap
 from .predictions import HORIZON, score_at_lap, simulated_predictions
-from .view import render_drivers, render_header, render_lap, render_score
+from .view import render_drivers, render_header, render_lap, render_score, render_track_status, render_weather
 
 DEFAULT_REPLAY_SESSION_KEY = 11428
 
@@ -228,6 +228,27 @@ def _render_replay(advance):
 
     drivers = session_predictions.loc[session_predictions["lap_number"].eq(lap)]
     drivers = drivers.sort_values(["position", "driver_number"])
+
+    def _first_valid(col: str):
+        if col not in drivers.columns:
+            return None
+        valid = drivers[col].dropna()
+        return valid.iloc[0] if not valid.empty else None
+
+    track_status = _first_valid("track_status")
+    rainfall = _first_valid("rainfall")
+    track_temp = _first_valid("track_temperature")
+    air_temp = _first_valid("air_temperature")
+
+    lap_display.html(
+        f"{render_lap(lap, total)}"
+        f'<div class="pit-status-badges">'
+        f"{render_track_status(track_status)}"
+        f"{render_weather(rainfall, track_temp, air_temp)}"
+        f"</div>",
+        width="content",
+    )
+
     if score_ready:
         st.html(render_score(score_at_lap(session_predictions, lap)))
     else:

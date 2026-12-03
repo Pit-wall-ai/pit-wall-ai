@@ -13,6 +13,14 @@ LOGO_JPEG = b64encode(Path(__file__).with_name("pitwall_logo.jpeg").read_bytes()
 
 TYRE_CODES = {"SOFT": "S", "MEDIUM": "M", "HARD": "H", "INTERMEDIATE": "I", "WET": "W"}
 
+TRACK_STATUS_MAP: dict[str, tuple[str, str]] = {
+    "GREEN": ("Track Clear", "green"),
+    "YELLOW": ("Yellow Flag", "yellow"),
+    "VSC": ("Virtual Safety Car", "sc"),
+    "SC": ("Safety Car", "sc"),
+    "RED": ("Red Flag", "red"),
+}
+
 
 def label(value) -> str:
     return "—" if pd.isna(value) else escape(str(value))
@@ -100,6 +108,18 @@ def render_score(score: tuple[int, int, int, int] | None) -> str:
       </section>
     """
 
+def render_track_status(status) -> str:
+    """Render a race-control badge for the current lap's Gold track_status."""
+    if status is None or pd.isna(status):
+        return ""
+    code = str(status).strip().upper()
+    label_text, tone = TRACK_STATUS_MAP.get(code, (code, "neutral"))
+    return (
+        f'<span class="pit-track-status pit-track-{escape(tone)}">'
+        f'<span class="pit-track-dot" aria-hidden="true"></span>'
+        f"{escape(label_text)}"
+        f"</span>"
+    )
 
 def render_drivers(rows: pd.DataFrame) -> str:
     markup = []
@@ -157,3 +177,30 @@ def render_drivers(rows: pd.DataFrame) -> str:
         </div>
       </section>
     """
+
+def render_weather(rainfall, track_temp=None, air_temp=None) -> str:
+    """Render a compact weather badge (Dry/Rain + track/air temperatures) for the current lap."""
+    has_rain = rainfall is not None and not pd.isna(rainfall)
+    has_track = track_temp is not None and not pd.isna(track_temp)
+    has_air = air_temp is not None and not pd.isna(air_temp)
+
+    if not (has_rain or has_track or has_air):
+        return ""
+
+    is_raining = bool(rainfall) if has_rain else False
+    tone = "rain" if is_raining else "dry"
+    parts: list[str] = []
+
+    if has_rain:
+        parts.append("Rain" if is_raining else "Dry")
+    if has_track:
+        parts.append(f"Track {float(track_temp):.0f}°C")
+    if has_air:
+        parts.append(f"Air {float(air_temp):.0f}°C")
+
+    return (
+        f'<span class="pit-weather pit-weather-{escape(tone)}">'
+        f'<span class="pit-weather-dot" aria-hidden="true"></span>'
+        f"{escape(' · '.join(parts))}"
+        f"</span>"
+    )
