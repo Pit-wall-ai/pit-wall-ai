@@ -8,6 +8,7 @@ import httpx
 import streamlit as st
 from botocore.exceptions import BotoCoreError, ClientError
 
+from pitwall.processing.features import INFERENCE_SESSIONS
 from .model_replay import load_replay_inputs, replay_prediction_frame, request_lap
 from .predictions import HORIZON, score_at_lap, simulated_predictions
 from .view import render_drivers, render_header, render_lap, render_score, render_track_status, render_weather
@@ -57,7 +58,7 @@ def _change_session():
 def _session_label(session_key: int) -> str:
     """Return a clean Grand Prix label with holdout/trained status."""
     name = SESSION_NAMES.get(int(session_key), f"Session {session_key}")
-    tag = "Holdout" if int(session_key) == DEFAULT_REPLAY_SESSION_KEY else "Trained"
+    tag = "Inference" if int(session_key) in INFERENCE_SESSIONS else "Trained"
     return f"{name} ({tag})"
 
 
@@ -204,7 +205,7 @@ def _render_replay(advance):
             _pause_replay()
             prediction_error = error
         else:
-            split_tag = "holdout" if session_key == DEFAULT_REPLAY_SESSION_KEY else "in-sample · seen during training"
+            split_tag = "holdout" if session_key in INFERENCE_SESSIONS else "in-sample · seen during training"
             source = f"Model · {reply.model_name} · version {reply.model_version} ({split_tag})"
             visited = {seen_lap for seen_lap, _ in probabilities}
             score_ready = all(earlier in visited for earlier in laps if earlier <= lap - HORIZON)
