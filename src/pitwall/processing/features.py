@@ -21,8 +21,8 @@ from .schema_lap_state import read_lap_state_csv
 KEYS = ["session_key", "driver_number", "lap_number"]
 DRIVER = ["session_key", "driver_number"]
 
-# Race kept aside: the model never sees it during training (Qatar 2026).
-INFERENCE_SESSIONS = [11428]
+# Race kept aside: the model never sees it during training (US, MX, SP, LV, QT  2026).
+INFERENCE_SESSIONS = [11396, 11404, 11412, 11420, 11428]
 
 # Columns the model is allowed to read (no identifiers, no season, no labels).
 FEATURES = [

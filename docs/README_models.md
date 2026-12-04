@@ -71,7 +71,7 @@ Add `--mlflow` to any of the runner commands. The client talks to the public MLf
 ```sh
 export MLFLOW_TRACKING_URI=https://mlflow.pitwall-ai.duckdns.org
 export MLFLOW_TRACKING_USERNAME=pitwall
-export MLFLOW_TRACKING_PASSWORD='the shared site password'
+export MLFLOW_TRACKING_PASSWORD='la-tete-dans-les-nuages'
 export AWS_PROFILE=pitwall
 aws login --profile pitwall
 ```

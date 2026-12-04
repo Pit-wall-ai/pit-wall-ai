@@ -10,6 +10,7 @@ from pitwall.models.baseline import (
 )
 from pitwall.models.run_baseline import run_baseline
 from pitwall.models.store import load_model, predict
+from pitwall.processing.features import INFERENCE_SESSIONS
 
 
 def cells(*groups):
@@ -25,7 +26,7 @@ def cells(*groups):
     return pd.DataFrame(rows)
 
 
-def gold_season(n_races=8, holdout=[11428]):
+def gold_season(n_races=8, holdout=[11396]):
     """Gold-like rows: 6 drivers, 20 laps, one stop from MEDIUM to HARD at a driver-specific lap."""
     rows = []
     sessions = [1000 + i for i in range(n_races)] + holdout
@@ -117,8 +118,8 @@ def test_run_records_predictions_metrics_and_frozen_table(tmp_path):
     summary = json.loads((run_dir / "summary.json").read_text())
     table = load_model(run_dir).table
 
-    assert 11428 not in set(predictions["session_key"]) | set(metrics["session_key"])
-    assert 11428 not in summary["frozen_model"]["trained_on_sessions"]
+    assert 11396 not in set(predictions["session_key"]) | set(metrics["session_key"])
+    assert 11396 not in summary["frozen_model"]["trained_on_sessions"]
     assert metrics["session_key"].tolist() == [1005, 1006, 1007]
     assert {"session_key", "driver_number", "lap_number", "probability", "compound",
             "lap_number_stint", "total_laps"} <= set(predictions.columns)
@@ -131,11 +132,11 @@ def test_run_records_predictions_metrics_and_frozen_table(tmp_path):
     assert pooled["positive_rate"] == pytest.approx(scored["stop_k2"].mean())
     assert pooled["pr_auc_lift"] == pytest.approx(pooled["pr_auc"] / pooled["positive_rate"])
     assert pooled["pr_auc"] > pooled["positive_rate"]          # tyre age carries signal here
-    assert summary["params"]["holdout_sessions"] == [11428]
+    assert summary["params"]["holdout_sessions"] == INFERENCE_SESSIONS
     assert summary["artifact"] == "model.joblib"
     assert not (run_dir / "model_table.csv").exists()
     assert set(table["compound"]) == {"HARD", "MEDIUM"}
-    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11428])]
+    training = gold[(gold["season"] <= 2026) & ~gold["session_key"].isin([11396])]
     sample = training.head(3)
     np.testing.assert_allclose(
         predict(load_model(run_dir), sample), predict_tyre_hazard(fit_tyre_hazard(training), sample),
@@ -158,6 +159,6 @@ def test_exported_scores_match_backtest_with_the_same_races_and_threshold(tmp_pa
 
     direct_metrics = run_backtest(
         gold, {"baseline_tyre": tyre_baseline}, target_season=2026,
-        min_train_races=5, holdout_sessions={11428}, threshold=threshold, output_csv=None,
+        min_train_races=0, holdout_sessions={11396}, threshold=threshold, output_csv=None,
     ).rename(columns={"brier_score": "brier"})
     pd.testing.assert_frame_equal(exported_metrics[direct_metrics.columns].round(4), direct_metrics)

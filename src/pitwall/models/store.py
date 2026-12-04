@@ -112,8 +112,8 @@ class _LoadedModel:
 
 def _load_pyfunc(data_path):
     """MLflow loader for the joblib saved in a run folder."""
-    return _LoadedModel(joblib.load(data_path))
-
+    normalized_path = Path(str(data_path).replace("\\", "/"))
+    return _LoadedModel(joblib.load(normalized_path))
 
 def log_run(run_dir, *, uri=None):
     """Log run metadata and the summary, then package and register the model."""

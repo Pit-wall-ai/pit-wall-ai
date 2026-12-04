@@ -47,7 +47,7 @@ def test_features_do_not_use_the_future():
 
 
 def test_qatar_is_held_out():
-    out = features.build_features(small_race(session=11428))
+    out = features.build_features(small_race(session=11396))
     assert set(out["split"]) == {"inference"}
 
 
